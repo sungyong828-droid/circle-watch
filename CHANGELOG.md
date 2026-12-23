@@ -11,7 +11,7 @@
 
 <!-- 다음 실제 배포에 들어갈 변경을 여기에 적는다. 비워 두면 커밋 제목으로 채운다. -->
 
-- 실적 발표 뒤에 나온 큰 소식을 종목 뉴스 화면 맨 위와 홈 요약에 모았어요. 서클·조비·스페이스X·템퍼스·테슬라·삼성전자 등 12개 종목은 공시·발표 원문을 확인해 넣었어요. <!-- EN Big news since the last earnings now sits at the top of each stock's News tab and in the Home summary, checked against filings and announcements for 12 stocks. -->
+- 실적 발표 뒤에 나온 큰 소식을 종목 뉴스 화면과 홈 요약에 모았어요. 서클·조비·스페이스X·템퍼스·테슬라·삼성전자 등 12개 종목은 공시·발표 원문을 확인해 넣었어요. <!-- EN Big news since the last earnings now sits in each stock's News tab and in the Home summary, checked against filings and announcements for 12 stocks. -->
 - 영어 이름·티커로 종목을 찾을 때 검색이 안 되던 문제를 고쳤어요. <!-- EN Searching stocks by English name or ticker works again. -->
 - 비어 있던 기관 보유 비율·증권사 목표가·내부자 거래·다음 실적 발표 예상일이 다시 보여요. 회사가 아직 발표하지 않은 날짜는 짐작한 날짜라고 알려 드려요. <!-- EN Institutional ownership, analyst targets, insider trades and the next earnings date are showing again. Dates the company has not confirmed are marked as estimates. -->
 - 목표가 알림: Nasdaq 자료가 막혀도 다른 자료로 확인해 보냄 · 옵션 자료(CBOE)가 막히면 '옵션 없음'이라고 잘못 말하지 않고 카드를 숨김 <!-- internal -->
