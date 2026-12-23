@@ -77,7 +77,7 @@ async function runTab(lang) {
       for (const v of crcl ? ['home', 'crcl', 'earn', 'usdc', 'arc', 'news', 'flow', 'fire'] : ['home', 'sprice', 'searn', 'snews']) {
         where = `${sym}/${v}/${lang}`;
         await size(WIDTHS[0]);
-        const opened = await ev(`(() => { const b = document.querySelector('${v === 'fire' ? '[data-go^="fire"]' : `[data-tab="${v}"], [data-go="${v}"], [data-go^="${v}:"]`}'); if (document.getElementById('view-${v}').hidden) b?.click(); return !document.getElementById('view-${v}').hidden; })()`);
+        const opened = await ev(`(() => { const b = document.querySelector('${v === 'fire' ? '.hf-fire' : `[data-tab="${v}"], [data-go="${v}"], [data-go^="${v}:"]`}'); if (document.getElementById('view-${v}').hidden) b?.click(); return !document.getElementById('view-${v}').hidden; })()`);
         if (!opened) { report('화면이 안 열림', v, where); continue; }
         await settle(v, 40); // 불러오는 중이 사라질 때까지(최대 20초)
         for (const width of WIDTHS) {
