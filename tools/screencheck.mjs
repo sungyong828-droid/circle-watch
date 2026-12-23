@@ -46,6 +46,13 @@ async function runTab(lang) {
   const size = (width) => send('Emulation.setDeviceMetricsOverride', { width, height: width < 700 ? 800 : 900, deviceScaleFactor: 1, mobile: width < 700 }, s);
   await size(WIDTHS[0]);
   const ev = async (expression) => { const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, s); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
+  const stuck = new Set(); // 한 번 끝까지 기다렸는데도 안 뜬 카드는 다음부터 기다리지 않는다(점검이 몇 분씩 늘어지지 않게)
+  const settle = async (v, n) => {
+    const left = () => ev(`[...document.querySelectorAll('#view-${v} .skeleton')].filter((e) => e.offsetParent).map((e) => e.closest('[id]')?.id || '')`);
+    let L = [];
+    for (let i = 0; i < n; i++) { L = (await left()).filter((x) => !stuck.has(x)); if (!L.length) return; await sleep(500); }
+    L.forEach((x) => stuck.add(x));
+  };
   const look = async (v, width) => {
       views++;
       const r = await ev(`(() => { const V = document.getElementById('view-${v}'), vis = (e) => e.offsetParent, nm = (e) => (e.closest('[id]')?.id || '') + ' ' + (e.innerText || '').trim().slice(0, 50).replace(/\\s+/g, ' ');
@@ -72,12 +79,12 @@ async function runTab(lang) {
         await size(WIDTHS[0]);
         const opened = await ev(`(() => { const b = document.querySelector('${v === 'fire' ? '[data-go^="fire"]' : `[data-tab="${v}"], [data-go="${v}"], [data-go^="${v}:"]`}'); if (document.getElementById('view-${v}').hidden) b?.click(); return !document.getElementById('view-${v}').hidden; })()`);
         if (!opened) { report('화면이 안 열림', v, where); continue; }
-        for (let i = 0; i < 40 && await ev(`[...document.querySelectorAll('#view-${v} .skeleton')].some((e) => e.offsetParent)`); i++) await sleep(500); // 불러오는 중이 사라질 때까지(최대 20초)
+        await settle(v, 40); // 불러오는 중이 사라질 때까지(최대 20초)
         for (const width of WIDTHS) {
           where = `${sym}/${v}/${width}/${lang}`; await size(width); await sleep(250);
           await ev(`(async () => { for (let y = 0; y < document.body.scrollHeight; y += 1200) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 30)); } scrollTo(0, 0); })()`);
           await sleep(250);
-          for (let i = 0; i < 20 && await ev(`[...document.querySelectorAll('#view-${v} .skeleton')].some((e) => e.offsetParent)`); i++) await sleep(500); // 넓은 화면·아래쪽 카드는 그때 받기 시작한다
+          await settle(v, 20); // 넓은 화면·아래쪽 카드는 그때 받기 시작한다
           await look(v, width);
         }
       }
@@ -93,4 +100,5 @@ console.log(`\n${BASE} · 화면 ${views}개 점검(${Math.round((Date.now() - t
 for (const [k, w] of [...problems].sort()) console.log(`- ${k}\n    ${[...w].slice(0, 4).join(', ')}${w.size > 4 ? ` 외 ${w.size - 4}곳` : ''}`);
 ws.close(); chrome.kill(); await sleep(500);
 try { rmSync(dir, { recursive: true, force: true }); } catch { /* 크롬이 아직 쥐고 있으면 그대로 둔다 */ }
+if (process.env.GITHUB_ACTIONS && problems.size) console.log(`::notice title=화면 점검::${[...problems].map(([k, w]) => `${k} (${[...w][0]}${w.size > 1 ? ` 외 ${w.size - 1}` : ''})`).join('%0A').slice(0, 3500)}`); // 실행 화면에서 로그인 없이도 보이게
 process.exit(problems.size || !views ? 1 : 0);

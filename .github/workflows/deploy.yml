@@ -18,7 +18,7 @@ on:
 
 concurrency:
   group: deploy-${{ (github.ref_name == 'release' || inputs.target == 'prod') && 'prod' || 'test' }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref_name != 'release' && inputs.target != 'prod' }} # 테스트는 새로 올리면 앞의 것을 멈추고, 실제 배포는 끝까지
 
 env:
   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -58,9 +58,11 @@ jobs:
           exit "$r"
       - name: 화면 자동 점검
         id: check
+        timeout-minutes: 5
+        continue-on-error: true
         run: |
           sleep 10
-          node tools/screencheck.mjs 2>&1 | tee check.log || true
+          timeout 280 node tools/screencheck.mjs 2>&1 | tee check.log || true
           { echo '```'; cat check.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: 결과 알림
         if: always()
@@ -72,7 +74,7 @@ jobs:
           log = open('check.log', encoding='utf-8').read().strip().splitlines() if os.path.exists('check.log') else []
           run = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
           if os.environ['OK'] == 'success':
-              deploy.notify('🧪 테스트 사이트 준비됨', (log[0] if log else '') + '\n확인해 보시고 괜찮으면 "배포해줘"라고 말씀해 주세요.', 'https://test.my-fire-portfolio.pages.dev', 0xF2994A)
+              deploy.notify('🧪 테스트 사이트 준비됨', (log[0] if log else '화면 자동 점검은 시간 안에 끝나지 않았어요.') + '\n확인해 보시고 괜찮으면 "배포해줘"라고 말씀해 주세요.', 'https://test.my-fire-portfolio.pages.dev', 0xF2994A)
           else:
               deploy.notify('❌ 테스트 배포 실패', '자세한 내용은 링크에서 볼 수 있어요.', run, 0xE5484D)
           PY
