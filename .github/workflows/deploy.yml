@@ -35,15 +35,27 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with: { python-version: '3.12' }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - name: 도구 받기(파일 줄이기에 쓰는 esbuild가 함께 들어 있음)
         run: npx -y wrangler@4.156.2 --version
+      - name: 화면 파일 만들기
+        run: |
+          python build.py 2>&1 | tee build.log
+          exit "${PIPESTATUS[0]}"
+      - name: Cloudflare 열쇠(토큰) 확인
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/my-fire-portfolio")
+          [ "$code" = 200 ] || { echo "::error::Cloudflare 토큰에 Pages 권한이 없어요(응답 $code). Pages:Edit · Workers Scripts:Edit · Workers KV Storage:Edit 권한이 있는 토큰으로 바꿔 주세요."; exit 1; }
       - name: 테스트 사이트에 올리기
-        run: python deploy.py test
+        run: |
+          python deploy.py test 2>&1 | tee deploy.log
+          r="${PIPESTATUS[0]}"
+          [ "$r" = 0 ] || echo "::error::$(grep -iE 'error|실패|code:' deploy.log | tail -3 | tr '\n' ' ' | cut -c1-400)"
+          exit "$r"
       - name: 화면 자동 점검
         id: check
         run: |
@@ -72,14 +84,14 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with: { ref: main, fetch-depth: 0 }
       - name: 실제 배포는 main에 들어간 코드만
         if: github.ref_name == 'release'
         run: git merge-base --is-ancestor "$GITHUB_SHA" HEAD || { echo "::error::main에 없는 커밋이에요. 먼저 main에 합쳐 주세요."; exit 1; }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with: { python-version: '3.12' }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - name: 준비
         run: |
