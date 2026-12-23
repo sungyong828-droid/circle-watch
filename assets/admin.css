@@ -129,10 +129,52 @@ em.nb { color: var(--muted); font-weight: 600; cursor: help; border-bottom: 1px 
 .adm-links { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 6px; }
 .adm-links a { text-decoration: none; }
 .adm-picks .pk-n b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
-.adm-chan li { grid-template-columns: minmax(0, 1fr) 64px 34px 50px; }
+.adm-chan li { grid-template-columns: minmax(0, 1fr) 64px minmax(34px, auto) minmax(50px, auto); }
 #adm-seo-chk li { flex-wrap: wrap; }
 #adm-seo-chk em { white-space: normal; text-align: right; }
 @media (max-width: 640px) {
   .adm-picks li { grid-template-columns: 20px minmax(0, 1fr) 54px 62px; }
-  .adm-chan li { grid-template-columns: minmax(0, 1fr) 48px 32px 48px; }
+  .adm-chan li { grid-template-columns: minmax(0, 1fr) 48px minmax(32px, auto) minmax(48px, auto); }
+}
+
+/* 2026-12-23: 분석(이번 주 요약 · 자리 잡는 비율 · 남는 유입 경로) */
+.adm-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.adm-lines li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 8px; align-items: start; }
+.adm-lines li > i { font-style: normal; font-size: 14px; line-height: 1.6; text-align: center; color: var(--muted); }
+.adm-lines .il-good > i { color: var(--up); } .adm-lines .il-bad > i { color: var(--down); }
+.adm-lines p { margin: 0; font-size: 15px; line-height: 1.55; color: var(--ink); word-break: keep-all; }
+.adm-lines small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.5; color: var(--muted); word-break: keep-all; }
+.adm-sum ~ * .adm-dim, .adm-sum ~ .card .adm-dim { word-break: keep-all; line-height: 1.6; }
+.adm-steps { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 12px; }
+.adm-steps li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 10px; align-items: end; }
+.adm-steps li > div { display: grid; }
+.adm-steps b { font-size: 14px; font-weight: 600; } .adm-steps li small { font-size: 12px; color: var(--muted); }
+.adm-steps li > span { font: 700 18px var(--mono); white-space: nowrap; text-align: right; }
+.adm-steps li > span em { display: block; font: 600 12px var(--sans); }
+em.nb0 { color: var(--muted); }
+.adm-steps li > i { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.adm-steps li > i u { display: block; height: 100%; border-radius: 4px; background: var(--c-teal); }
+.adm-steps li:last-child > i u { background: var(--accent, var(--c-orange)); }
+.adm-mix { display: flex; gap: 2px; height: 14px; margin-bottom: 10px; }
+.adm-mix i { min-width: 3px; border-radius: 3px; }
+.mx-new { background: var(--accent, var(--c-orange)); } .mx-stay { background: var(--c-teal); } .mx-back { background: var(--c-purple); }
+.adm-mixl { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.adm-mixl li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 76px; gap: 8px; align-items: baseline; }
+.adm-mixl li > i { width: 10px; height: 10px; border-radius: 3px; } .adm-mixl .gone > i { box-shadow: inset 0 0 0 1.5px var(--faint); }
+.adm-mixl b { font: 700 14px var(--mono); } .adm-mixl small { color: var(--muted); font-size: 12px; text-align: right; }
+.adm-mixl .gone { padding-top: 6px; border-top: 1px solid var(--line-soft); }
+.adm-pages th { white-space: nowrap; } .adm-pages td b { font-weight: 700; }
+.adm-pages + .adm-dim, .div-scroll + .adm-dim, .adm-more + .adm-dim { margin-top: 10px; }
+.adm-more { margin-top: 10px; }
+.adm-more summary { cursor: pointer; padding: 9px 0; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.adm-ev.ev-ok { background: color-mix(in srgb, var(--c-teal) 20%, transparent); color: var(--c-teal); }
+.adm-co td { min-width: 52px; } .adm-co .na { color: var(--faint); }
+#adm-main h2.adm-div { margin: 14px 2px 0; font-size: 16px; }
+#adm-main h3.adm-h3 { margin-top: 16px; }
+.adm-list + .adm-dim { margin-top: 10px; }
+.adm-list:not(.adm-chan, .adm-plain, .adm-pct) li { grid-template-columns: minmax(0, 1fr) 90px minmax(44px, auto); }
+@media (max-width: 640px) {
+  .adm-sum ~ .card .adm-tbl th, .adm-sum ~ .card .adm-tbl td { padding-left: 3px; padding-right: 3px; }
+  .adm-co { font-size: 12px; } .adm-co td { min-width: 34px; } .adm-co th { font-size: 11px; }
+  .adm-pages td .ev-ok { display: table; margin: 2px 0 0; }
 }

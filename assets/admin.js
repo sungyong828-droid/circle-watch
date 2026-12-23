@@ -66,7 +66,7 @@
     if (j.me && !j.me.excluded && store.get('cw.noCount') === 'true') {
       try { await api(`/api/admin/exclude?vid=${myVid()}&on=1`); r = await api(`/api/admin/stats?vid=${myVid()}`); j = await r.json(); } catch {}
     }
-    j.events = await loadEvents();
+    [j.events, j.insight] = await Promise.all([loadEvents(), loadInsight(!quiet)]);
     render(j, quiet);
     if (!quiet) { await new Promise((ok) => setTimeout(ok, Math.max(0, 600 - (Date.now() - t0)))); btnState('done'); } // 너무 빨라도 도는 모습이 보이게
   }
@@ -154,7 +154,8 @@
   }
   // 소개·검색용 페이지 조회(최근 30일): 페이지마다 오늘 · 7일 · 30일 조회수(기기 수)와 30일 신규
   const PAGE_NAME = { stablecoin: '스테이블코인 한눈에', daily: '오늘의 스테이블코인', calendar: '이번 주 경제 일정', 'money-flow': '빚투 지표', 'dividend-etf': '배당 ETF 비교', about: '사이트 소개', en: '영어 소개', updates: '업데이트 소식', dividend: '배당금 계산기', portfolio: '배당 포트폴리오 계산기', grow: '적립식 배당 시뮬레이터', 'etf-tax': '미국 ETF 세금 비교', bonus: '성과급 계산기', fire: '퇴사 계산기', crcl: '서클(CRCL)', joby: '조비(JOBY)', spcx: '스페이스X(SPCX)', tem: '템퍼스 AI(TEM)', feedback: '문의·개선 제안' };
-  function pagesHtml(rows, today) {
+  function pagesHtml(rows, today, land) {
+    const go = Object.fromEntries((land || []).map((x) => [x.page, x]));
     if (!rows) return '<p class="adm-dim">아직 페이지별 기록 표가 없어요. <code>stats/migrate-6.sql</code>을 한 번 적용하면 그때부터 쌓여요.</p>';
     if (!rows.length) return '<p class="adm-dim">아직 기록이 없어요. 소개·검색용 페이지를 누가 열면 여기에 쌓여요.</p>';
     const from7 = new Date(Date.parse(today + 'T12:00:00+09:00') - 6 * 86400000 + 9 * 3600000).toISOString().slice(0, 10);
@@ -167,9 +168,9 @@
     }
     const list = Object.values(by).sort((a, b) => b.m[0] - a.m[0]);
     const cell = ([v, d]) => `<td>${nf(v)}${v ? ` <small class="adm-dim">${nf(d)}대</small>` : ''}</td>`;
-    return `<div class="div-scroll"><table class="adm-tbl adm-pages"><thead><tr><th>페이지</th><th>오늘</th><th>7일</th><th>30일</th><th>신규</th></tr></thead>
-      <tbody>${list.map((g) => `<tr><td>${esc(PAGE_NAME[g.page] || g.page)}</td>${cell(g.t)}${cell(g.w)}${cell(g.m)}<td>${nf(g.nb)}</td></tr>`).join('')}</tbody></table></div>
-      <div class="adm-row"><span class="adm-dim">조회수(기기 수) · 신규 = 그날 처음 온 기기가 연 경우(최근 30일). 기기 수는 날마다 따로 센 합이에요.</span><button type="button" class="btn-ghost sm" id="adm-pages-csv">날짜별 CSV</button></div>`;
+    return `<div class="div-scroll"><table class="adm-tbl adm-pages"><thead><tr><th>페이지</th><th>오늘</th><th>7일</th><th>30일</th><th>신규</th><th>대시보드도 엶</th></tr></thead>
+      <tbody>${list.map((g) => `<tr><td>${esc(PAGE_NAME[g.page] || g.page)}</td>${cell(g.t)}${cell(g.w)}${cell(g.m)}<td>${nf(g.nb)}</td><td>${pctOf(go[g.page]?.app, go[g.page]?.n)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="adm-row"><span class="adm-dim">대시보드도 엶 = 처음 온 날 이 페이지를 본 기기 중 그날 대시보드도 연 비율(최근 4주, 어느 쪽을 먼저 열었는지는 알 수 없어요) · 조회수(기기 수) · 신규 = 그날 처음 온 기기가 연 경우(최근 30일). 기기 수는 날마다 따로 센 합이에요.</span><button type="button" class="btn-ghost sm" id="adm-pages-csv">날짜별 CSV</button></div>`;
   }
   // 이벤트 날(주간 지표 비교용): FOMC 결정 발표일 · 서클 주간 공시 기준일 — 대시보드와 같은 /api/data 에서 읽는다(30분 동안 다시 안 읽음)
   let evCache = null, evAt = 0;
@@ -186,7 +187,7 @@
     } catch { evCache ||= {}; }
     return evCache;
   }
-  const USE_NAME = { home: '홈', crcl: '서클 주가', earn: '서클 실적', usdc: 'USDC', arc: 'Arc', news: '뉴스', fire: '🔥 퇴사 계산', div: '🔥 배당', sprice: '종목 주가', searn: '종목 실적', snews: '종목 뉴스', fireSet: '보유 종목 입력(퇴사)', divSet: '보유 종목 입력(배당)', watch: '관심 종목 추가', ocr: '캡처로 불러오기', share: '공유', blog: '블로그 링크', bonus: '🔥 성과급 계산', divsim: '배당 포트폴리오 시뮬', kr: '한국 종목', sns: 'SNS 링크', hold: '보유 가져오기', whatsnew: "업데이트 소식 '전체 보기'", wnseen: '업데이트 소식 카드 보임' };
+  const USE_NAME = { home: '홈', crcl: '서클 주가', earn: '서클 실적', usdc: 'USDC', arc: 'Arc', news: '뉴스', fire: '🔥 퇴사 계산', div: '🔥 배당', sprice: '종목 주가', searn: '종목 실적', snews: '종목 뉴스', fireSet: '보유 종목 입력(퇴사)', divSet: '보유 종목 입력(배당)', watch: '관심 종목 추가', ocr: '캡처로 불러오기', share: '공유', blog: '블로그 링크', bonus: '🔥 성과급 계산', divsim: '배당 포트폴리오 시뮬', kr: '한국 종목', sns: 'SNS 링크', hold: '보유 가져오기', whatsnew: "업데이트 소식 '전체 보기'", wnseen: '업데이트 소식 카드 보임', demo: '예시 포트폴리오 보기' };
   // 날짜별 표 + '이벤트 날 평균 vs 평소 날 평균'(오늘은 하루가 안 끝나 평균에서 뺀다)
   function daysHtml(j) {
     const ev = j.events || {}, by = Object.fromEntries(j.days.map((d) => [d.day, d]));
@@ -271,7 +272,7 @@
     ['search-n', '🔎 네이버 검색', (s) => /(^|\.)search\.naver\.com$/.test(s)],
     ['search-o', '🔎 기타 검색(Bing·다음)', (s) => /bing\.|duckduckgo|daum\.net|yahoo\.|ecosia|zum\.com/.test(s)],
     ['blog', '📝 블로그', (s) => /^blog|blog\.naver\.com$|tistory|brunch|velog|medium/.test(s)],
-    ['social', '💬 SNS·커뮤니티', (s) => /^(share|insta|sns|kakao|x-|tw|thread|cafe|comm)|kakao|instagram|facebook|threads|t\.co$|twitter|x\.com|band\.us|cafe\.naver|dcinside|clien|ppomppu|fmkorea|ruliweb|theqoo|reddit|youtube/.test(s)],
+    ['social', '💬 SNS·커뮤니티', (s) => /^(dc|naver|x|reddit|discord|youtube)$|^(share|insta|sns|kakao|x-|tw|thread|cafe|comm)|kakao|instagram|facebook|threads|t\.co$|twitter|x\.com|band\.us|cafe\.naver|dcinside|clien|ppomppu|fmkorea|ruliweb|theqoo|reddit|youtube/.test(s)],
     ['page', '📄 소개 페이지 → 앱', (s) => /^page-/.test(s)],
     ['direct', '🔗 직접 방문', (s) => s === '직접 방문'],
     ['etc', '🌐 기타 사이트·링크', () => true],
@@ -313,6 +314,98 @@
       : '<p class="adm-dim">아직 기록이 없어요.</p>';
   };
 
+  // ---------------------------------------------------------------- 📌 분석(/api/admin/insight): 방문 수가 아니라 '남는 사람'을 본다
+  // 비율은 기기가 적으면 우연에 크게 흔들린다 → FEW대 미만은 %를 쓰지 않고 '몇 대 중 몇 대'로, 결론 문장은 ENOUGH대 이상일 때만
+  const FEW = 10, ENOUGH = 20;
+  const ratio = (a, n) => (n ? (a || 0) / n : 0);
+  const pctOf = (a, n) => (!n ? '–' : n < FEW ? `<small>${nf(n)}대 중 ${nf(a)}대</small>` : `${Math.round(ratio(a, n) * 100)}%`);
+  const pp = (a, n, b, m) => { if (n < ENOUGH || m < ENOUGH) return ''; const d = Math.round(ratio(a, n) * 100) - Math.round(ratio(b, m) * 100); return d ? `<em class="${!sure(a, n, b, m) ? 'nb0' : d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}%p</em>` : '<em class="nb0">그대로</em>'; };
+  // 두 비율의 차이가 우연으로 보기 어려운지(두 비율 z 검정). z = 1.64 약 90% · 1.96 95% · 2.33 98%
+  // 여러 개를 늘어놓고 가장 큰 것을 고를 때는 우연히 튀는 게 나오기 쉬워 더 엄하게 본다
+  const sure = (a, n, b, m, z = 1.64) => { if (n < ENOUGH || m < ENOUGH) return false; const p = (a + b) / (n + m), se = Math.sqrt(p * (1 - p) * (1 / n + 1 / m)); return se > 0 && Math.abs(a / n - b / m) / se > z; };
+  const WHERE = { home: '홈', crcl: '서클 주가 화면', earn: '서클 실적 화면', usdc: 'USDC 화면', arc: 'Arc 화면', news: '서클 뉴스 화면', fire: '퇴사 계산 화면', div: '배당 화면', sprice: '종목 주가 화면', searn: '종목 실적 화면', snews: '종목 뉴스 화면', fireSet: '퇴사 계산에 종목 입력', divSet: '배당에 종목 입력', watch: '관심 종목 추가', ocr: '캡처로 불러오기', share: '공유하기', blog: '블로그 링크', bonus: '성과급 계산기', divsim: '배당 포트폴리오 시뮬', kr: '한국 종목 추가', sns: 'SNS 링크', hold: '보유 종목 가져오기', demo: '예시 포트폴리오 보기' };
+  const chanRows = (refs) => {
+    const by = {};
+    for (const r of refs || []) { const c = chanOf(r.ref), g = (by[c[0]] ||= { k: c[0], label: c[1], n: 0, setup: 0, ret: 0 }); g.n += r.n; g.setup += r.setup || 0; g.ret += r.ret || 0; }
+    return Object.values(by).sort((a, b) => b.n - a.n);
+  };
+  // 새 방문자가 다시 오는 데 도움이 된 화면: 첫날 쓴 사람과 안 쓴 사람의 차이가 뚜렷한 것부터(방문자가 고른 게 아닌 항목은 뺌)
+  const featRows = (F) => (F || []).filter((x) => WHERE[x.k] && x.k !== 'home').map((x) => ({ ...x, d: ratio(x.ret, x.n) - ratio(x.oret, x.on), ok: sure(x.ret, x.n, x.oret, x.on, 2.33) }));
+  function insightLines(I, mixed) {
+    const L = [], W = I.week || {}, N = I.now || {}, P = I.prev || {}, add = (t, s, h = '') => L.push([t, s, h]);
+    // ① 방문자 수와 그 이유
+    if (W.n || W.pn) {
+      const d = (W.n || 0) - (W.pn || 0), big = W.pn >= ENOUGH && Math.abs(d) / W.pn >= 0.1;
+      const parts = [['새로 온 기기', (W.new || 0) - (W.pnew || 0)], ['계속 오는 기기', (W.stay || 0) - (W.pstay || 0)], ['오랜만에 온 기기', (W.back || 0) - (W.pback || 0)]].filter((x) => x[1] * d > 0).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+      add(big ? (d > 0 ? 'good' : 'bad') : 'flat', `방문 기기 <b>${nf(W.n)}대</b>, 그 전 7일(${nf(W.pn)}대)${big ? `보다 <b>${Math.round((Math.abs(d) / W.pn) * 100)}% ${d > 0 ? '늘었어요' : '줄었어요'}</b>.` : '과 비슷해요.'}`,
+        big && parts[0] ? `${parts[0][0]}가 ${nf(Math.abs(parts[0][1]))}대 ${d > 0 ? '늘어난' : '줄어든'} 영향이 가장 커요.` : '');
+    }
+    // ② 다시 오는 비율
+    if (N.n >= ENOUGH) {
+      const s = sure(N.ret, N.n, P.ret, P.n);
+      add(s ? (ratio(N.ret, N.n) > ratio(P.ret, P.n) ? 'good' : 'bad') : 'flat', `새로 온 100명 중 <b>${Math.round(ratio(N.ret, N.n) * 100)}명</b>이 7일 안에 다시 왔어요.`, P.n >= ENOUGH ? `그 전 4주는 100명 중 ${Math.round(ratio(P.ret, P.n) * 100)}명${s ? '' : ' · 우연일 수 있는 정도의 차이예요'}.` : '');
+    } else add('wait', `다시 오는 비율은 새 방문자가 ${ENOUGH}대 이상 모이면 알려 드려요.`, `지금 ${nf(N.n)}대.`);
+    // ③ 많이 데려온 곳 · 많이 남은 곳
+    const C = chanRows(I.refs), top = C[0], best = C.filter((c) => c.n >= ENOUGH).sort((a, b) => ratio(b.ret, b.n) - ratio(a.ret, a.n))[0];
+    if (top && top.n >= ENOUGH && best) {
+      if (best.k !== top.k && sure(best.ret, best.n, top.ret, top.n, 1.96)) add('tip', `가장 많이 데려온 곳은 <b>${esc(top.label)}</b>(${nf(top.n)}대), 가장 잘 남는 곳은 <b>${esc(best.label)}</b>예요.`, `다시 온 비율 ${Math.round(ratio(top.ret, top.n) * 100)}% 대 ${Math.round(ratio(best.ret, best.n) * 100)}%. ${esc(best.label)} 쪽에 더 힘을 써 볼 만해요.`);
+      else add('flat', `새 방문자를 가장 많이 데려온 곳은 <b>${esc(top.label)}</b>(${nf(top.n)}대)예요.`, `그중 ${Math.round(ratio(top.ret, top.n) * 100)}%가 다시 왔어요.`);
+    }
+    // ④ 다시 오게 만드는 화면
+    const f = featRows(I.features).filter((x) => x.ok && x.d > 0 && !(mixed && /^(fire|div)Set$/.test(x.k))).sort((a, b) => b.d - a.d)[0];
+    if (f) add('tip', `첫날 쓴 것 중 차이가 가장 큰 건 <b>${esc(WHERE[f.k])}</b>예요. 쓴 사람은 ${Math.round(ratio(f.ret, f.n) * 100)}%, 안 쓴 사람은 ${Math.round(ratio(f.oret, f.on) * 100)}%가 다시 왔어요.`, '처음 온 사람 눈에 더 잘 띄게 두거나, 홍보 글의 첫 링크로 써 볼 만해요.');
+    return L;
+  }
+  const LINE_IC = { good: ['▲', 'il-good', '좋아짐'], bad: ['▼', 'il-bad', '나빠짐'], flat: ['–', '', '큰 변화 없음'], tip: ['💡', '', '참고'], wait: ['⏳', '', '모으는 중'] };
+  function insightHtml(I) {
+    if (!I) return '';
+    if (I.error) return `<section class="card"><h2>📌 이번 주 요약</h2><p class="adm-err">분석을 불러오지 못했어요. 새로고침을 눌러 다시 해 보세요. <small>${esc(I.message || I.error)}</small></p></section>`;
+    const R = I.range, W = I.week || {}, N = I.now || {}, P = I.prev || {}, span = (a, b) => `${md(a)}~${md(b)}`;
+    const mixed = !I.demoSince || I.demoSince > R.M0; // 예시 보기를 따로 세기 전 기록이 섞인 구간
+    const mixNote = mixed ? ` '내 종목을 넣음'은 ${I.demoSince ? `${md(I.demoSince)} 전` : '지금까지'} 기록에 예시 포트폴리오만 본 사람도 섞여 있어 <b>실제보다 높아요</b>.` : '';
+    const steps = [['app', '대시보드를 열었다', '소개 페이지만 보고 나간 사람은 빠져요'], ['look', '홈 말고 다른 화면도 봤다', '차트·실적·뉴스·배당·계산기 등'], ['setup', '내 종목을 넣었다', '퇴사 계산·배당·관심 종목 중 하나라도'], ['ret', '7일 안에 다시 왔다', '가장 중요한 숫자예요']];
+    const lines = insightLines(I, mixed), C = chanRows(I.refs), F = featRows(I.features).filter((x) => x.n >= FEW && x.on >= FEW).sort((a, b) => b.d - a.d);
+    const mix = [['new', '새로 온', W.new, W.pnew], ['stay', '계속 오는', W.stay, W.pstay], ['back', '오랜만에 온', W.back, W.pback]];
+    const FB = ['하루만 온 기기', '2~3일', '4~9일', '10일 이상(단골)'], fr = FB.map((l, b) => ({ l, ...(I.freq || []).find((x) => x.b === b) })), frT = fr.reduce((a, x) => a + (x.n || 0), 0), frD = fr.reduce((a, x) => a + (x.days || 0), 0);
+    const co = {}; for (const r of I.cohort || []) (co[r.wk] ||= {})[r.k] = r.n;
+    const WK = [1, 2, 3, 4, 5], off = (n) => new Date(Date.parse(R.Y + 'T00:00:00Z') - n * 86400000).toISOString().slice(0, 10);
+    const coRows = Object.keys(co).map(Number).filter((w) => w >= 1 && co[w][0]).sort((a, b) => a - b);
+    const heat = (a, n) => (n < FEW ? '' : ` style="background:color-mix(in srgb, var(--c-teal) ${Math.min(60, Math.round(ratio(a, n) * 100))}%, transparent)"`);
+    const refs = (I.refs || []).filter((r) => r.n >= 3).slice(0, 25);
+    return `<section class="card adm-sum"><h2>📌 이번 주 요약 <small>어제까지 7일(${span(R.A, R.Y)}) · 새 방문자는 최근 4주</small></h2>
+        ${lines.length ? `<ul class="adm-lines">${lines.map(([t, s, h]) => `<li class="${LINE_IC[t][1]}"><i role="img" aria-label="${LINE_IC[t][2]}">${LINE_IC[t][0]}</i><div><p>${s}</p>${h ? `<small>${h}</small>` : ''}</div></li>`).join('')}</ul>` : '<p class="adm-dim">아직 비교할 기록이 없어요.</p>'}</section>
+      <div class="adm-2">
+        <section class="card"><h2>새 방문자는 얼마나 자리 잡나 <small>${span(R.M0, R.M1)}에 처음 온 ${nf(N.n)}대</small></h2>
+          ${N.n ? `<ol class="adm-steps">${steps.map(([k, t, h]) => `<li><div><b>${t}</b><small>${h}</small></div><span>${pctOf(N[k], N.n)} ${pp(N[k], N.n, P[k], P.n)}</span><i><u style="width:${Math.round(ratio(N[k], N.n) * 100)}%"></u></i></li>`).join('')}</ol>` : '<p class="adm-dim">이 기간에 처음 온 기기가 없어요.</p>'}
+          <p class="adm-dim">처음 온 뒤 7일이 다 지난 기기만 세요. ▲▼는 그 전 4주와의 차이이고, 회색이면 우연일 수 있는 정도예요.${mixNote}</p></section>
+        <section class="card"><h2>이번 주에 누가 왔나 <small>${nf(W.n)}대</small></h2>
+          ${W.n ? `<div class="adm-mix" role="img" aria-label="${mix.map(([, l, n]) => `${l} ${n || 0}대`).join(', ')}">${mix.filter((x) => x[2]).map(([k, , n]) => `<i class="mx-${k}" style="flex-grow:${n}"></i>`).join('')}</div>
+          <ul class="adm-mixl">${mix.map(([k, l, n, p]) => `<li><i class="mx-${k}"></i><span>${l}</span><b>${nf(n)}</b><small>지난주 ${nf(p)}</small></li>`).join('')}<li class="gone"><i></i><span>이번 주엔 안 온</span><b>${nf(W.gone)}</b><small>지난주 ${nf(W.pgone)}</small></li></ul>` : '<p class="adm-dim">이번 주 방문이 없어요.</p>'}
+          <p class="adm-dim">계속 오는 = 지난주에도 온 기기 · 오랜만에 온 = 전에 왔지만 지난주엔 안 온 기기 · 안 온 = 지난주엔 왔는데 이번 주엔 안 온 기기.</p>
+          <h3 class="adm-h3">얼마나 자주 오나 <small>최근 4주 ${nf(frT)}대</small></h3>
+          <ul class="adm-list">${fr.map((x) => `<li><span>${x.l}</span><i style="width:${x.n ? Math.max(3, ratio(x.n, frT) * 100) : 0}%"></i><b>${nf(x.n)}</b></li>`).join('')}</ul>
+          ${fr[3].n && frD ? `<p class="adm-dim">단골 ${nf(fr[3].n)}대가 전체 방문의 <b>${Math.round(ratio(fr[3].days, frD) * 100)}%</b>를 차지해요.</p>` : ''}</section>
+      </div>
+      <section class="card"><h2>어디서 온 사람이 남나 <small>${span(R.M0, R.M1)}에 처음 온 기기</small></h2>
+        ${C.length ? `<div class="div-scroll"><table class="adm-tbl adm-pages"><thead><tr><th>처음 들어온 곳</th><th>새 방문자</th><th>내 종목 넣음</th><th>다시 옴</th></tr></thead><tbody>${C.map((c) => `<tr><td>${esc(c.label)}</td><td>${nf(c.n)}</td><td>${pctOf(c.setup, c.n)}</td><td><b>${pctOf(c.ret, c.n)}</b></td></tr>`).join('')}</tbody></table></div>
+        ${refs.length ? `<details class="adm-more" data-k="refs"><summary>글·사이트별로 보기</summary><div class="div-scroll"><table class="adm-tbl adm-pages"><thead><tr><th>유입 이름</th><th>새 방문자</th><th>내 종목 넣음</th><th>다시 옴</th></tr></thead><tbody>${refs.map((r) => `<tr><td>${esc(PAGE_NAME[r.ref.replace(/^page-/, '')] && /^page-/.test(r.ref) ? `소개: ${PAGE_NAME[r.ref.slice(5)]}` : r.ref)}</td><td>${nf(r.n)}</td><td>${pctOf(r.setup, r.n)}</td><td><b>${pctOf(r.ret, r.n)}</b></td></tr>`).join('')}</tbody></table></div></details>` : ''}` : '<p class="adm-dim">아직 기록이 없어요.</p>'}
+        <p class="adm-dim">많이 데려온 곳과 잘 남는 곳은 다를 수 있어요. ${ENOUGH}대가 안 되는 줄은 참고만 하세요.${mixNote}</p></section>
+      <section class="card"><h2>무엇을 쓴 사람이 다시 오나 <small>첫날 쓴 화면·기능별</small></h2>
+        ${F.length ? `<div class="div-scroll"><table class="adm-tbl adm-pages"><thead><tr><th>첫날 쓴 것</th><th>쓴 사람</th><th>쓰면 다시 옴</th><th>안 쓰면</th></tr></thead><tbody>${F.map((x) => `<tr><td>${esc(WHERE[x.k])}${x.ok ? ` <em class="adm-ev${x.d > 0 ? ' ev-ok' : ''}">차이 뚜렷</em>` : ''}</td><td>${nf(x.n)}</td><td><b>${pctOf(x.ret, x.n)}</b></td><td>${pctOf(x.oret, x.on)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="adm-dim">쓴 기기와 안 쓴 기기가 ${FEW}대씩 모이면 비교가 나와요.</p>`}
+        <p class="adm-dim">대시보드를 연 새 방문자끼리 비교해요. '차이 뚜렷' 표시가 없으면 우연일 수 있어요. 원래 관심이 많은 사람이 여러 화면을 쓰는 면도 있어서, 그 화면 덕분에 다시 왔다고 단정할 수는 없어요.${mixed ? ` '종목 입력' 두 줄에도 예시만 본 사람이 섞여 있어요.` : ''}</p></section>
+      <section class="card"><h2>처음 온 주별로 얼마나 남나 <small>그 주에 처음 온 기기 중 다시 온 비율</small></h2>
+        ${coRows.length ? `<div class="div-scroll"><table class="adm-tbl adm-pages adm-co"><thead><tr><th>처음 온 주</th><th>기기</th>${WK.map((k) => `<th>${k}주 뒤</th>`).join('')}</tr></thead><tbody>${coRows.map((w) => `<tr><td>${span(off(w * 7 + 6), off(w * 7))}</td><td>${nf(co[w][0])}</td>${WK.map((k) => (k > w ? '<td class="na">·</td>' : `<td${heat(co[w][k] || 0, co[w][0])}>${co[w][0] < FEW ? nf(co[w][k] || 0) + '대' : Math.round(ratio(co[w][k] || 0, co[w][0]) * 100) + '%'}</td>`)).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="adm-dim">처음 온 뒤 한 주가 지난 기기가 생기면 표가 나와요.</p>'}
+        <p class="adm-dim">1주 뒤 = 처음 온 다음 날부터 7일 사이. 아래로 갈수록 오래된 주예요. 같은 칸끼리 비교해 위쪽(최근) 숫자가 더 크면 예전보다 사람이 더 잘 남는다는 뜻이에요. · = 아직 기간이 안 지남.</p></section>
+      <h2 class="adm-div">자세한 기록</h2>`;
+  }
+  let insCache = null, insAt = 0;
+  async function loadInsight(force) {
+    if (!force && insCache && !insCache.error && Date.now() - insAt < 30 * 60000) return insCache; // 자동 새로고침(1분)마다 다시 계산하지 않는다
+    try { const r = await api('/api/admin/insight'); if (r.status === 401) return null; insCache = await r.json(); } catch { insCache = { error: '연결 실패' }; }
+    insAt = Date.now();
+    return insCache;
+  }
+
   let refDraft = null;
   function render(j, quiet = false) {
     act.hidden = false;
@@ -329,6 +422,7 @@
     const langPct = Math.round(((lg.en || 0) / ((lg.en || 0) + (lg.ko || 0) || 1)) * 100);
     const fails = j.authFails || [], failN = fails.reduce((a, f) => a + f.n, 0), lockedNow = fails.some((f) => f.locked);
     lastStats = j;
+    const opened = new Set([...main.querySelectorAll('details[open][data-k]')].map((d) => d.dataset.k)); // 펼쳐 둔 칸은 자동 새로고침 뒤에도 그대로
     main.innerHTML = `
       <section class="adm-kpis">
         <div class="card k"><span>오늘 방문자</span><b>${nf(today.visitors)}</b><small>신규 ${nf(today.newbies)} · 어제 ${nf(yd?.visitors)}</small></div>
@@ -338,6 +432,7 @@
         <div class="card k"><span>누적 방문자</span><b>${nf(j.total.visitors)}</b><small>${j.total.since ? `${esc(j.total.since)}부터` : '집계 시작 전'} · 조회 ${nf(j.total.views)}</small></div>
         <div class="card k"><span>휴대폰 비율</span><b>${Math.round(((dev.m || 0) / devTot) * 100)}%</b><small>최근 7일 · PC ${nf(dev.d)} · 영어 화면 ${langPct}%</small></div>
       </section>
+      ${insightHtml(j.insight)}
       <section class="card">
         <h2>최근 30일 <small class="adm-leg"><i class="u"></i>방문자 <i class="v"></i>조회수</small></h2>
         ${bars(j.days, j.today)}
@@ -349,7 +444,7 @@
         <section class="card"><h2>유입 채널 <small>최근 30일 · 어디서 들어왔나</small></h2>${channelsHtml(j.refs30)}</section>
         <section class="card"><h2>검색 노출 <small>구글·네이버 등록 점검</small></h2>${seoHtml()}</section>
       </div>
-      <section class="card"><h2>소개·검색 페이지 조회 <small>최근 30일 · 페이지를 연 횟수</small></h2>${pagesHtml(j.pages, j.today)}</section>
+      <section class="card"><h2>소개·검색 페이지 조회 <small>최근 30일 · 페이지를 연 횟수</small></h2>${pagesHtml(j.pages, j.today, j.insight?.landing)}</section>
       <div class="adm-2">
         <section class="card"><h2>시간대별 방문 <small>최근 7일</small></h2>${hourBars(j.hours)}</section>
         <section class="card"><h2>서비스 상태 <small>지금 이 화면에서 확인</small></h2><ul class="adm-health" id="adm-health"></ul>
@@ -390,6 +485,7 @@
         <p class="adm-me">${excluded ? '✅ 통계에서 <b>빠져 있어요</b>' : '⚠️ 통계에 <b>포함돼요</b>'} · 이 기기 방문 기록 ${nf(me.days)}일 · ${nf(me.views)}회${me.last ? ` (마지막 ${md(me.last)})` : ''}${j.excludedDevices ? ` · 통계에서 뺀 기기 ${nf(j.excludedDevices)}대` : ''}<br><small>체크하면 이 기기의 <b>지난 기록까지</b> 위 숫자에서 바로 빠지고, 앞으로의 방문도 기록하지 않아요. 휴대폰·PC는 각각 다른 기기라 기기마다 이 화면에서 한 번씩 체크해 주세요.</small></p>
         <p class="note">방문자 = 하루 동안 사이트를 연 기기 수(한국 시간 기준). 같은 사람도 휴대폰·PC는 따로 세고, 브라우저 저장소를 지우면 새 방문자로 셉니다. 유입 경로는 블로그 등 다른 사이트의 주소, 또는 링크 끝의 <b>?ref=이름</b> 값이에요. 예: <code>https://my-fire-portfolio.pages.dev/?ref=blog</code> · 기준 시각 ${esc(new Date(j.at).toLocaleString('ko-KR'))}</p>
       </section>`;
+    for (const d of main.querySelectorAll('details[data-k]')) d.open = opened.has(d.dataset.k);
     document.getElementById('adm-csv')?.addEventListener('click', () => downloadCsv(j));
     document.getElementById('adm-pages-csv')?.addEventListener('click', () => downloadPagesCsv(j));
     document.getElementById('adm-health-run')?.addEventListener('click', runHealth);
