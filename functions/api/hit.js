@@ -7,7 +7,7 @@
 //   ?k=w&s=AAPL,MSTY — 관심 종목에 새로 추가한 티커 이름(인기 종목 순위용 · 수량·금액은 없음). 목록에서 빠진 티커는 지운다
 // 소개·검색용 페이지(assets/landing.js)는 방문 기록에 &p=페이지 이름을 붙인다 → pageviews(하루 × 페이지 × 기기 조회수)
 const VID_RE = /^[a-z0-9]{16,40}$/;
-const BOT_RE = /bot|crawl|spider|slurp|preview|facebookexternalhit|headless|lighthouse|monitor/i;
+const BOT_RE = /bot|crawl|spider|slurp|preview|facebookexternalhit|headless|lighthouse|monitor|yeti|daumoa|inspectiontool/i;
 const PER_IP_DEVICES = 30; // 한 IP에서 하루에 새로 세는 기기 수 상한(무작위 ID로 숫자 부풀리기 방지 · 회사·통신사 공용 IP는 넉넉히)
 const MAX_ERR_ROWS = 300;   // 하루 오류 종류 상한
 const SYM_RE = /^([A-Z][A-Z0-9.-]{0,9}|[0-9A-Z]{6}\.(KS|KQ))$/; // 미국 티커 · 한국 종목코드
@@ -42,7 +42,7 @@ export async function onRequestGet({ request, env }) {
   const db = env.STATS;
   try {
     if (kind === 'u') {
-      const bits = Math.max(0, Math.min(0xffffff, parseInt(url.searchParams.get('u'), 10) || 0)); // 24종(admin/stats.js 의 USE_BITS)
+      const bits = Math.max(0, Math.min(0x1ffffff, parseInt(url.searchParams.get('u'), 10) || 0)); // 25종(worker/use-bits.js)
       if (bits) await db.prepare('UPDATE visits SET used = used | ?3, last_at = ?4 WHERE day = ?1 AND vid = ?2').bind(day, vid, bits, now).run();
       return done;
     }

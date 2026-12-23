@@ -2,9 +2,8 @@
 // 제외 목록(excluded)에 있는 기기(관리자 기기 등)는 지난 기록까지 모든 숫자에서 뺀다.
 // ?vid=… 를 주면 그 기기의 기록·제외 여부도 함께 돌려준다(관리자 화면의 '이 기기' 설명용).
 import { denyUnlessAdmin, json, kstDay, VID_RE, LOCK_FAILS, LOCK_MS } from '../../../worker/admin-auth.js';
+import { USE_BITS } from '../../../worker/use-bits.js';
 
-// 그날 연 화면·쓴 기능 비트(visits.used) — 순서는 assets/app.js 의 markUse BITS 와 같아야 한다
-const USE_BITS = ['home', 'crcl', 'earn', 'usdc', 'arc', 'news', 'fire', 'div', 'sprice', 'searn', 'snews', 'fireSet', 'divSet', 'watch', 'ocr', 'share', 'blog', 'bonus', 'divsim', 'kr', 'sns', 'hold', 'whatsnew', 'wnseen'];
 const WN = USE_BITS.indexOf('whatsnew'), WN_SEEN = USE_BITS.indexOf('wnseen');
 
 export async function onRequestGet({ request, env }) {

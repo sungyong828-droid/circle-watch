@@ -10530,11 +10530,11 @@ ${what.join(' · ')}
     return window.__fpVisit;
   }
   // 그날 처음 연 화면·처음 쓴 기능만 비트 하나로 알린다(종목·금액 같은 값은 보내지 않음) → 관리자 페이지 '많이 쓰는 화면·기능'
-  // 순서는 functions/api/admin/stats.js 의 USE_BITS 와 같아야 한다
+  // 순서는 worker/use-bits.js 의 USE_BITS 와 같아야 한다
   // now: 바로 보낸다(다른 페이지로 넘어가는 링크를 눌렀을 때)
   function markUse(name, now = false) {
     try {
-      const BITS = ['home', 'crcl', 'earn', 'usdc', 'arc', 'news', 'fire', 'div', 'sprice', 'searn', 'snews', 'fireSet', 'divSet', 'watch', 'ocr', 'share', 'blog', 'bonus', 'divsim', 'kr', 'sns', 'hold', 'whatsnew', 'wnseen'];
+      const BITS = ['home', 'crcl', 'earn', 'usdc', 'arc', 'news', 'fire', 'div', 'sprice', 'searn', 'snews', 'fireSet', 'divSet', 'watch', 'ocr', 'share', 'blog', 'bonus', 'divsim', 'kr', 'sns', 'hold', 'whatsnew', 'wnseen', 'demo'];
       const i = BITS.indexOf(name);
       if (i < 0 || !IS_PROD) return;
       const U = (window.__fpUse ||= { day: '', sent: 0, pend: 0, t: null });
@@ -10699,8 +10699,10 @@ ${what.join(' · ')}
   if (!DEMO) renderWhatsNew(firstVisit && !MIGRATED && !loadPref('welcomed', '') && !loadPref('seenNews', ''));
   if (MIGRATED) setTimeout(() => toast(EN ? '✓ Moved your data from the old address' : '✓ 예전 주소에서 쓰던 보유 정보·관심 종목을 옮겼어요'), 800);
   countVisit();
-  if (fireCfg?.positions?.length) markUse('fireSet');
-  if (divCfg?.hold?.length) markUse('divSet');
+  // 예시 보기의 가짜 보유 종목은 '직접 입력함'으로 세지 않는다
+  if (DEMO) markUse('demo');
+  if (!DEMO && fireCfg?.positions?.length) markUse('fireSet');
+  if (!DEMO && divCfg?.hold?.length) markUse('divSet');
   if (WATCH.some((x) => STOCK_INFO[x]?.custom)) markUse('watch');
   if (WATCH.some(isKR)) markUse('kr');
   sendPicks();
