@@ -11,7 +11,7 @@
 
 <!-- 다음 실제 배포에 들어갈 변경을 여기에 적는다. 비워 두면 커밋 제목으로 채운다. -->
 
-- 최근 큰 소식을 종목 뉴스 화면과 홈 요약에 모았어요. 인수·합병, 상장폐지, 큰 계약처럼 중요한 공시가 나오면 자동으로 들어가고, 서클·스페이스X·삼성전자 등 12개 종목은 원문을 확인한 소식도 함께 보여 줘요. <!-- EN Recent big news now sits in each stock's News tab and the Home summary. Major filings such as mergers, delistings and large contracts are added automatically, and 12 stocks also show items checked against the originals. -->
+- 최근 큰 소식을 종목 뉴스 화면과 홈 요약에 모았어요. 인수·합병, 상장폐지, 큰 계약처럼 중요한 공시가 나오면 자동으로 들어가고, 서클·스페이스X·삼성전자 등 13개 종목은 원문을 확인한 소식도 함께 보여 줘요. <!-- EN Recent big news now sits in each stock's News tab and the Home summary. Major filings such as mergers, delistings and large contracts are added automatically, and 13 stocks also show items checked against the originals. -->
 - 가격 차트에 실적 발표일을 E로 표시하고, 차트 아래에 지난 실적 때 주가가 얼마나 움직였는지 보여 줘요. <!-- EN Price charts now mark earnings days with an E, and a line below shows how the stock moved on past earnings. -->
 - 영어 이름·티커로 종목을 찾을 때 검색이 안 되던 문제를 고쳤어요. <!-- EN Searching stocks by English name or ticker works again. -->
 - 비어 있던 기관 보유 비율·증권사 목표가·내부자 거래·다음 실적 발표 예상일이 다시 보여요. 회사가 아직 발표하지 않은 날짜는 짐작한 날짜라고 알려 드려요. <!-- EN Institutional ownership, analyst targets, insider trades and the next earnings date are showing again. Dates the company has not confirmed are marked as estimates. -->
