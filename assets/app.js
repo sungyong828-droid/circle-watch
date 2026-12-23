@@ -6,7 +6,7 @@
   if (/\.github\.io$/.test(location.hostname)) { location.replace('https://my-fire-portfolio.pages.dev/' + (location.search || '?ref=old-github') + location.hash); return; }
 
   // Cloudflare Pages(공유용 주소)에서는 같은 주소의 /api 중계를 쓰고, GitHub Pages에서는 Worker를 쓴다
-  const ON_PAGES = /\.pages\.dev$/.test(location.hostname);
+  const ON_PAGES = /\.pages\.dev$/.test(location.hostname) || (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && location.port === '8788'); // 8788 = tools/devserver.mjs(확인용)
   // 운영 주소인지(테스트 환경 test.my-fire-portfolio.pages.dev 등은 방문 집계 안 함 · 상단에 TEST 표시)
   const IS_PROD = location.hostname === 'my-fire-portfolio.pages.dev';
   if (ON_PAGES && !IS_PROD) document.documentElement.classList.add('is-test');
@@ -2811,7 +2811,8 @@
     async options(d, L, sym = state.stock) { // 옵션 시장 심리(CBOE) — 실적 발표일을 넘겨 실적 포함 만기 변동폭도 계산
       const e = earnOf(sym)?.next?.date || '';
       try {
-        const j = await getJ(`${NEWS_API}/options?s=${sym}&e=${e}`, 20000);
+        // 실패 응답(502)에도 이유가 적혀 온다 — '옵션 없음'·'제공처가 막음'을 구분하려면 본문을 읽어야 한다
+        const r = await fetch(`${NEWS_API}/options?s=${sym}&e=${e}`, { signal: AbortSignal.timeout(20000) }), j = await r.json().catch(() => ({ error: String(r.status) }));
         if (j.error) throw new Error(j.error);
         (state.options ||= {})[sym] = j;
         if (state.optionsErr) delete state.optionsErr[sym];
@@ -3697,7 +3698,7 @@
       .then(() => {
         const Y = S[sym];
         if (Y.err && tries >= 8 && !Y.items && !Y.list) Y.none = true;
-        if (tries < 8 && ((kind === 'fsum' && Y.more) || (kind === 'prom' && (Y.pending || Y.checking) && !Y.budget))) { Y.again = true; setTimeout(() => { if (state.stock === sym || sym === 'CRCL') { loadAiCard(kind, sym); } }, kind === 'prom' ? 20000 : 3000); }
+        if (tries < 8 && ((kind === 'fsum' && Y.more) || (kind === 'prom' && (Y.pending || Y.checking) && !Y.budget))) { setTimeout(() => { if (S[sym] === Y && (state.stock === sym || sym === 'CRCL')) { Y.again = true; loadAiCard(kind, sym); } }, kind === 'prom' ? 20000 : 3000); }
         renderAiCards(sym);
       });
   }
@@ -8432,6 +8433,7 @@ ${what.join(' · ')}
     const I = state.analyst?.[sym]?.insider, S = STOCK_INFO[sym];
     const title = '내부자 매매';
     if (!I) { card(id, { title, info: INFO.insider, body: `<p class="skeleton">${state.analyst?.[sym] ? '내부자 매매 자료가 없어요.' : '불러오는 중…'}</p>` }); return; }
+    const Y = I.buys?.m12 != null || I.sells?.m12 != null; // 최근 12개월 합계가 없는 출처(Finviz)면 그 칸을 뺀다
     const sh = (v) => (v == null ? '–' : `${v > 0 ? '+' : v < 0 ? '-' : ''}${unit(Math.abs(v))}주`);
     const rows = (I.recent || []).slice(0, 8).map((r) => {
       const sell = /sell|dispos/i.test(r.type), buy = /buy|acqui/i.test(r.type) && !/option/i.test(r.type);
@@ -8442,11 +8444,11 @@ ${what.join(' · ')}
     card(id, {
       title, sub: `${S.short} · 임원·이사·대주주의 실제 매매(SEC Form 4) · ${I.src === 'Finviz' ? 'Finviz' : 'Nasdaq'} 집계`, info: INFO.insider,
       body: `<div class="tbl-wrap"><table class="ins-tbl">
-          <thead><tr><th></th><th>최근 3개월</th><th>최근 12개월</th></tr></thead>
+          <thead><tr><th></th><th>최근 3개월</th>${Y ? '<th>최근 12개월</th>' : ''}</tr></thead>
           <tbody>
-            <tr><td>장내 매수</td><td>${I.buys?.m3 ?? '–'}건 <small>${sh(I.bought?.m3)}</small></td><td>${I.buys?.m12 ?? '–'}건 <small>${sh(I.bought?.m12)}</small></td></tr>
-            <tr><td>매도</td><td>${I.sells?.m3 ?? '–'}건 <small>${sh(I.sold?.m3 != null ? -I.sold.m3 : null)}</small></td><td>${I.sells?.m12 ?? '–'}건 <small>${sh(I.sold?.m12 != null ? -I.sold.m12 : null)}</small></td></tr>
-            <tr class="today"><td>순매매</td><td class="${cls(I.net?.m3)}">${sh(I.net?.m3)}</td><td class="${cls(I.net?.m12)}">${sh(I.net?.m12)}</td></tr>
+            <tr><td>장내 매수</td><td>${I.buys?.m3 ?? '–'}건 <small>${sh(I.bought?.m3)}</small></td>${Y ? `<td>${I.buys?.m12 ?? '–'}건 <small>${sh(I.bought?.m12)}</small></td>` : ''}</tr>
+            <tr><td>매도</td><td>${I.sells?.m3 ?? '–'}건 <small>${sh(I.sold?.m3 != null ? -I.sold.m3 : null)}</small></td>${Y ? `<td>${I.sells?.m12 ?? '–'}건 <small>${sh(I.sold?.m12 != null ? -I.sold.m12 : null)}</small></td>` : ''}</tr>
+            <tr class="today"><td>순매매</td><td class="${cls(I.net?.m3)}">${sh(I.net?.m3)}</td>${Y ? `<td class="${cls(I.net?.m12)}">${sh(I.net?.m12)}</td>` : ''}</tr>
           </tbody></table></div>
         ${more(id + ':more', `최근 거래${(I.recent || []).length ? ` ${Math.min(8, I.recent.length)}건` : ''} 보기`)}
         ${rows ? `<ul class="h-list ins-list">${rows}</ul>` : ''}
@@ -9283,9 +9285,9 @@ ${what.join(' · ')}
   // ---- 💰 비싼가 싼가 · 🆚 경쟁사 비교 (/api/valuation — SEC 재무제표 + Yahoo 주가, AI 없음 · 미국 상장 기업만)
   // 경쟁사: 손으로 고른 목록 → 없으면 업종 키트(반도체·빅테크) 묶음. 외국 기업(20-F)은 SEC 분기 재무가 없어 '–'로 나온다.
   const PEERS = {
-    CRCL: ['COIN', 'PYPL', 'HOOD', 'V'], JOBY: ['ACHR', 'BLDE', 'TXT', 'BA'], SPCX: ['RKLB', 'ASTS', 'LUNR', 'BA'], TEM: ['GH', 'NTRA', 'ILMN', 'VEEV'],
+    CRCL: ['COIN', 'PYPL', 'HOOD', 'V'], JOBY: ['ACHR', 'EVEX', 'TXT', 'BA'], SPCX: ['RKLB', 'ASTS', 'LUNR', 'BA'], TEM: ['GH', 'NTRA', 'ILMN', 'VEEV'],
     TSLA: ['GM', 'F', 'RIVN', 'LCID'], PLTR: ['SNOW', 'DDOG', 'CRM', 'NOW'], COIN: ['HOOD', 'CRCL', 'SCHW', 'PYPL'], HOOD: ['COIN', 'SCHW', 'IBKR', 'SOFI'],
-    SOFI: ['HOOD', 'UPST', 'PYPL', 'AFRM'], RKLB: ['SPCX', 'ASTS', 'LUNR', 'BA'], ACHR: ['JOBY', 'BLDE', 'TXT', 'BA'], IONQ: ['RGTI', 'QBTS', 'IBM', 'HON'],
+    SOFI: ['HOOD', 'UPST', 'PYPL', 'AFRM'], RKLB: ['SPCX', 'ASTS', 'LUNR', 'BA'], ACHR: ['JOBY', 'EVEX', 'TXT', 'BA'], IONQ: ['RGTI', 'QBTS', 'IBM', 'HON'],
     NFLX: ['DIS', 'WBD', 'ROKU', 'SPOT'], UBER: ['LYFT', 'DASH', 'ABNB', 'GOOGL'], AMZN: ['WMT', 'COST', 'MSFT', 'GOOGL'], WMT: ['COST', 'TGT', 'AMZN', 'KR'],
     JPM: ['BAC', 'WFC', 'C', 'GS'], V: ['MA', 'AXP', 'PYPL', 'COF'], MA: ['V', 'AXP', 'PYPL', 'COF'], LLY: ['MRK', 'PFE', 'ABBV', 'JNJ'], KO: ['PEP', 'MDLZ', 'KDP', 'MNST'],
   };

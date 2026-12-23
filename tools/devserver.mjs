@@ -1,0 +1,16 @@
+// 내 컴퓨터(또는 클라우드 작업 공간)에서만 보이는 확인용 사이트: http://localhost:8788
+//   python build.py 다음에  node tools/devserver.mjs
+// Cloudflare 로그인 없이 돈다: AI 연결은 빼고, 저장소(KV·D1)는 실제가 아닌 임시 공간을 쓴다.
+import { spawn } from 'node:child_process';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), W = path.join(tmpdir(), 'fire-portfolio-dev');
+rmSync(W, { recursive: true, force: true }); mkdirSync(W, { recursive: true });
+for (const d of ['dist', 'functions']) cpSync(path.join(ROOT, d), path.join(W, d), { recursive: true });
+cpSync(path.join(ROOT, 'worker'), path.join(W, 'worker'), { recursive: true, filter: (s) => !s.includes('.wrangler') && !s.includes('node_modules') });
+writeFileSync(path.join(W, 'wrangler.toml'), readFileSync(path.join(ROOT, 'wrangler.toml'), 'utf8').replace(/\r/g, '').replace(/\[ai\]\nbinding = "AI"\n/, ''));
+const cmd = 'npx -y wrangler@4.156.2 pages dev --port 8788 --ip 127.0.0.1 --log-level warn --show-interactive-dev-session=false';
+spawn(cmd, { cwd: W, shell: true, stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } }).on('exit', (c) => process.exit(c ?? 0));

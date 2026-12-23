@@ -15,6 +15,7 @@
 - 영어 이름·티커로 종목을 찾을 때 검색이 안 되던 문제를 고쳤어요. <!-- EN Searching stocks by English name or ticker works again. -->
 - 비어 있던 기관 보유 비율·증권사 목표가·내부자 거래·다음 실적 발표 예상일이 다시 보여요. 회사가 아직 발표하지 않은 날짜는 짐작한 날짜라고 알려 드려요. <!-- EN Institutional ownership, analyst targets, insider trades and the next earnings date are showing again. Dates the company has not confirmed are marked as estimates. -->
 - 목표가 알림: Nasdaq 자료가 막혀도 다른 자료로 확인해 보냄 · 옵션 자료(CBOE)가 막히면 '옵션 없음'이라고 잘못 말하지 않고 카드를 숨김 <!-- internal -->
+- 공시 요약이 덜 만들어졌을 때 쉬지 않고 8번 연달아 부르던 문제 수정 · 옵션 카드에 '502'만 보이던 문제 수정 · 조비·아처 비교 종목에서 이름이 바뀐 BLDE를 EVEX로 교체 · 확인용 서버 tools/devserver.mjs <!-- internal -->
 - GitHub Actions 배포(PC 없이 테스트·실제 배포), 화면 자동 점검 도구(tools/screencheck.mjs), 저장소 CLAUDE.md 추가 <!-- internal -->
 
 ## v2026.11.22-4 — 2026-11-22
