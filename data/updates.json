@@ -1,0 +1,113 @@
+{
+ "note": "분기 실적 발표 뒤에 나온 큰 소식. 공시·보도자료 원문에서 확인해 넣은 값(d=일어난 날). 화면에는 100일 안의 것만 나온다. warn=true는 주의 색. 개인 정보 금지.",
+ "asOf": "2026-12-23",
+ "u": {
+  "CRCL": [
+   {
+    "d": "2026-12-22",
+    "ko": "파생상품 거래소 '배리에이셔널'과 손잡고 3억 달러를 넣기로 했어요(1억 달러 지분 투자 + 기관용 거래소 '벨라' 합작). 이 가운데 최대 2억 달러는 서클 새 주식으로 낼 수 있어 주식 수가 조금 늘 수 있어요. 아직 마무리 전이에요.",
+    "en": "Committed $300M to derivatives platform Variational: a $100M stake plus 'Vela', a joint venture for an institutional exchange. Up to $200M may be paid in new Circle shares (possible dilution). Not closed yet.",
+    "url": "https://www.sec.gov/Archives/edgar/data/1876042/000187604226000331/crcl-20261222.htm"
+   }
+  ],
+  "JOBY": [
+   {
+    "d": "2026-12-14",
+    "ko": "두바이 국제공항과 두바이 마리나 버티포트 사이를 조종사만 타고 처음 비행했어요. 승객 운항은 미국 FAA·UAE 당국의 승인이 나야 시작할 수 있어요.",
+    "en": "First flights between the Dubai International Airport and Dubai Marina vertiports, with a pilot only on board. Passenger service still needs FAA and UAE approvals.",
+    "url": "https://www.jobyaviation.com/news/joby-brings-dubais-air-taxi-network-to-life-with-first-flights-between-dubai-international-airport-and-marina-vertiports"
+   }
+  ],
+  "SPCX": [
+   {
+    "d": "2026-12-07",
+    "ko": "테슬라와의 합병 검토를 끝냈어요. 가격 등 조건에서 합의하지 못해 특별위원회를 해산했고, 독자 전략으로 간다고 밝혔어요.",
+    "en": "Ended talks on a combination with Tesla after failing to agree on price and terms; SpaceX will pursue its stand-alone strategy.",
+    "url": "https://www.sec.gov/Archives/edgar/data/1181412/000162828026077534/spcx-20261207.htm"
+   },
+   {
+    "d": "2026-12-01",
+    "ko": "아폴로 계열사에서 AI용 GPU 장비를 최대 약 513억 달러어치 빌려 쓰는 계약을 맺었어요. 약 5년 동안 분기마다 임차료를 내고, 평균 이자율은 약 8.28%예요.",
+    "en": "Signed a lease with an Apollo-managed entity for up to about $51.3B of AI GPU equipment: roughly five-year terms, quarterly rent, about 8.28% average interest.",
+    "url": "https://www.sec.gov/Archives/edgar/data/1181412/000162828026077444/spcx-20261201.htm"
+   }
+  ],
+  "TEM": [
+   {
+    "d": "2026-12-01",
+    "ko": "퍼스널리스(암 재발 정밀검사 회사) 인수를 마쳤어요. 대금은 현금(주당 16.25달러)과 템퍼스 주식을 섞어 냈고, 4분기 실적부터 합쳐져요.",
+    "en": "Closed the acquisition of Personalis (cancer recurrence testing), paid in cash ($16.25 per share) and Tempus stock. It will be included starting with Q4 results.",
+    "url": "https://www.sec.gov/Archives/edgar/data/1717115/000119312526483808/d165481d8k.htm"
+   },
+   {
+    "d": "2026-11-25",
+    "ko": "인수 자금 등에 쓰려고 아레스에서 최대 5억 달러를 빌릴 수 있는 계약을 맺었어요(장기 대출 3.85억 + 한도 대출 1.15억).",
+    "en": "Signed a credit agreement of up to $500M led by Ares ($385M term loan + $115M revolver), partly to fund the Personalis deal.",
+    "url": "https://www.sec.gov/Archives/edgar/data/1717115/000119312526478564/d51820d8k.htm"
+   },
+   {
+    "d": "2026-11-16",
+    "ko": "아스트라제네카와 계약을 2031년 말까지 5년 늘렸어요. 5년 동안 총 2억 달러(매년 최소 3,200만 달러)를 받기로 했어요.",
+    "en": "Extended its AstraZeneca agreement five years through 2031, with a $200M total commitment (at least $32M a year).",
+    "url": "https://www.sec.gov/Archives/edgar/data/1717115/000119312526466240/d138111d8k.htm"
+   }
+  ],
+  "TSLA": [
+   {
+    "d": "2026-12-07",
+    "ko": "스페이스X와의 합병 논의를 끝냈어요. 기업가치 등 조건에서 합의하지 못해 특별위원회도 해산했어요.",
+    "en": "Ended merger talks with SpaceX after failing to agree on valuation and other terms; its special committee was dissolved.",
+    "url": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026077532/tsla-20261207.htm"
+   }
+  ],
+  "PANW": [
+   {
+    "d": "2026-11-18",
+    "ko": "AI 회사 '어플라이드 컴퓨트'를 45억 달러에 인수하기로 했어요. 전부 새 주식으로 내기 때문에 주식 수가 늘어요(주당 337.16달러 기준). 규제 심사가 남아 있어요.",
+    "en": "Agreed to buy AI company Applied Compute for $4.5B, all in new shares (priced at $337.16 each, so the share count will rise). Regulatory review pending.",
+    "url": "https://www.sec.gov/Archives/edgar/data/1327567/000132756726000030/panw-20261117.htm"
+   }
+  ],
+  "FRVO": [
+   {
+    "d": "2026-12-16",
+    "ko": "미국 에너지부가 최대 48억 달러 대출을 조건부로 약속했어요. 케이프 스테이션 발전소를 1GW 더 늘리는 데 쓰여요. 실사와 최종 계약이 남아 있어 아직 확정은 아니에요.",
+    "en": "The U.S. Department of Energy issued a conditional commitment for a loan of up to $4.8B to add 1 GW at Cape Station. Due diligence and final contracts remain, so it is not final.",
+    "url": "https://www.sec.gov/Archives/edgar/data/1853868/000162828026079475/exhibit991pressrelease1216.htm"
+   }
+  ],
+  "PLUG": [
+   {
+    "d": "2026-12-08",
+    "ko": "맥킨지에서 수소·에너지 분야를 맡았던 킴벌리 헨더슨을 새 사외이사로 뽑았어요. 이사는 9명에서 10명으로 늘었어요.",
+    "en": "Added Kimberly Henderson, a former McKinsey partner in hydrogen and energy, as an independent director; the board grew from nine to ten.",
+    "url": "https://www.sec.gov/Archives/edgar/data/1093691/000110465926136747/tm2631813d1_8k.htm"
+   }
+  ],
+  "SHFS": [
+   {
+    "d": "2026-12-16",
+    "warn": true,
+    "ko": "나스닥이 상장폐지 서류를 냈어요. 서류를 낸 지 10일 뒤 효력이 생겨요. 지금은 장외시장(OTC)에서 같은 이름(SHFS)으로 거래돼요. 장외시장은 거래가 적어 사고팔기가 어려울 수 있어요.",
+    "en": "Nasdaq filed to delist the stock, effective ten days after the filing. It now trades over the counter (OTC) under the same ticker, SHFS, where thin trading can make it harder to buy or sell.",
+    "url": "https://www.sec.gov/Archives/edgar/data/1854963/000149315226057883/form8-k.htm"
+   }
+  ],
+  "005930": [
+   {
+    "d": "2026-12-09",
+    "ko": "미국 공조·냉각 회사 '모덱서스'를 약 19조 원에 인수하기로 했어요. AI 데이터센터 냉각 사업을 키우려는 것으로, 삼성전자 인수 가운데 가장 커요. 모덱서스 주주총회와 각국 심사가 남아 있어요.",
+    "en": "Agreed to buy U.S. cooling company Modexus for about ₩19 trillion, its largest deal ever, to grow in AI data-center cooling. Modexus shareholder and regulatory approvals remain.",
+    "url": "https://www.khan.co.kr/article/202612091544001"
+   }
+  ],
+  "000660": [
+   {
+    "d": "2026-11-25",
+    "ko": "올해 주주에게 100조 원 규모를 돌려주는 계획의 진행 상황을 공개했어요(현금배당 30조 원 이상, 자사주 매입·소각 60조 원 이상).",
+    "en": "Reported progress on its ₩100 trillion shareholder-return plan for 2026: ₩30T+ in cash dividends and ₩60T+ in buybacks and cancellations.",
+    "url": "https://www.skhynix.com/ir/UI-FR-IR12_T6"
+   }
+  ]
+ }
+}

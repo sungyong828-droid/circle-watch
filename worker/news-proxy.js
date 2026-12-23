@@ -77,6 +77,13 @@ function dedupe(list, max = 40) {
     .slice(0, max);
 }
 
+// SEC 제출 목록(원본) — 공시 종류·날짜·바로 가기. 신고한 사람 이름은 이 목록에 없다
+async function secFilings(sym) {
+  const cik = EARN_CFG[sym]?.cik || await lookupCik(sym);
+  if (!cik) throw new Error('SEC CIK 없음');
+  const r = (await secGet(`https://data.sec.gov/submissions/CIK${String(cik).padStart(10, '0')}.json`)).filings.recent;
+  return r.form.slice(0, 100).map((form, i) => ({ d: r.filingDate[i], form, owner: '' }));
+}
 async function nasdaqFilings(sym = 'CRCL') {
   const res = await fetch(`https://api.nasdaq.com/api/company/${sym}/sec-filings?limit=100&sortColumn=filed&sortOrder=desc&IsQuoteMedia=true`, {
     headers: { 'user-agent': BROWSER_UA, accept: 'application/json, text/plain, */*', origin: 'https://www.nasdaq.com', referer: 'https://www.nasdaq.com/' },
@@ -262,6 +269,7 @@ async function companyOf(sym) {
   if (KR_RE.test(sym)) { const b = await naverBasic(sym).catch(() => null); const n = b?.stockName || sym; return { full: n, core: n, asset: 'KR' }; }
   let d = null;
   for (const cls of ['stocks', 'etf']) { try { d = await nasdaqJson(`quote/${sym}/info?assetclass=${cls}`); if (d?.companyName) break; } catch {} }
+  if (!d?.companyName) { const y = (await yahooLookup(sym).catch(() => [])).find((x) => x.symbol === sym); if (y) d = { companyName: y.name, assetClass: y.asset }; }
   const full = String(d?.companyName || sym).replace(/\s+(Class [A-Z] )?(Common Stock|Ordinary Shares|Common Shares|American Depositary Shares.*|ADS.*|Shares)\s*$/i, '').trim();
   const core = full.replace(/,?\s+(Inc|Corp|Corporation|Ltd|Limited|Holdings?|Group|plc|N\.V|S\.A|Co|Company|Technologies|Incorporated)\.?$/i, '').replace(/,?\s+(Inc|Corp|Ltd)\.?$/i, '').trim() || sym;
   return { full, core, asset: d?.assetClass || '' };
@@ -414,7 +422,7 @@ async function buildNews(sym = 'CRCL') {
     C.korea ? Promise.resolve({ ok: true, v: [] }) : settle(deadline(withFallback(() => googleNews(C.bw, 'en'),
       () => bingNews(C.bwBing, 'en').then((l) => l.map((n) => ({ ...n, source: /business ?wire/i.test(n.source) ? 'businesswire.com' : n.source }))), 'bw', notes))),
     C.site ? settle(deadline(withFallback(() => googleNews(C.site, 'en'), null, 'site', notes))) : Promise.resolve({ ok: true, v: [] }),
-    C.korea ? Promise.resolve({ ok: true, v: [] }) : settle(deadline(nasdaqFilings(sym))), // 한국 종목은 SEC 공시가 없다
+    C.korea ? Promise.resolve({ ok: true, v: [] }) : settle(deadline(secFilings(sym).catch(() => nasdaqFilings(sym)))), // 한국 종목은 SEC 공시가 없다
     settle(deadline(industry)),
     C.korea ? Promise.resolve({ ok: true, v: [] }) : settle(deadline(nasdaqPressReleases(sym))),
   ]);
@@ -571,9 +579,15 @@ const json = (obj, headers = {}, status = 200) =>
 // Nasdaq: 최근 4분기 손익계산서 · EPS 실적/예상 · 다음 발표일(Zacks 추정)
 // SEC XBRL: 더 오래된 분기와 준비금 이자수익(가능할 때만 — 막히면 Nasdaq만으로)
 const NASDAQ_HEADERS = { 'user-agent': BROWSER_UA, accept: 'application/json, text/plain, */*', origin: 'https://www.nasdaq.com', referer: 'https://www.nasdaq.com/' };
+// 2026-12 중순부터 Nasdaq이 서버에서 온 요청을 끊는다(520·시간 초과). 끊기면 10분 쉬고, 그동안은 부르는 쪽이 예비 자료(SEC·Yahoo·Finviz)를 쓴다
+const NASDAQ_REST = 'https://cache.internal/nasdaq-rest?v=1';
 const nasdaqJson = async (path) => {
-  const r = await fetch(`https://api.nasdaq.com/api/${path}`, { headers: NASDAQ_HEADERS, signal: AbortSignal.timeout(8000) });
-  if (!r.ok) throw new Error('nasdaq ' + r.status);
+  const C = globalThis.caches?.default;
+  if (C && (await C.match(new Request(NASDAQ_REST)).catch(() => null))) throw new Error('nasdaq 쉬는 중');
+  const rest = () => C?.put(new Request(NASDAQ_REST), new Response('1', { headers: { 'cache-control': 'public, max-age=600' } })).catch(() => {});
+  let r;
+  try { r = await fetch(`https://api.nasdaq.com/api/${path}`, { headers: NASDAQ_HEADERS, signal: AbortSignal.timeout(8000) }); } catch (e) { await rest(); throw e; }
+  if (!r.ok) { if (r.status >= 500 || r.status === 403) await rest(); throw new Error('nasdaq ' + r.status); }
   return (await r.json()).data;
 };
 // "$701,315"(천 달러) → 701315000, "($1,234)"·"-$1,234" → 음수, "--" → null
@@ -856,12 +870,51 @@ export async function buildEarnings(sym = 'CRCL', origin = null) {
   };
 }
 
+// Nasdaq이 막혔을 때 EPS(예상·실제)와 다음 발표일을 채운다
+// 발표일: Finviz에 앞으로의 날짜가 있으면 그날(예상), 없으면 작년 같은 분기 실적 공시일(SEC 8-K 2.02) + 52주(예상). 회사가 발표한 확정일이 있으면 건드리지 않는다
+const finvizEarnDate = (txt, now = Date.now()) => { // 'Jan 28 AMC' → 올해·내년 중 앞으로 올 날짜(지난 날짜면 null)
+  const m = String(txt || '').match(/^([A-Z][a-z]{2}) (\d{2})\b/);
+  if (!m || !RATING_MON[m[1]]) return null;
+  const today = etDay(now), y = +today.slice(0, 4);
+  return [y, y + 1].map((k) => `${k}-${RATING_MON[m[1]]}-${m[2]}`).find((d) => d >= today && Date.parse(d) - now < 120 * 864e5) || null;
+};
+async function fillEarnings(E, sym, cache, origin) {
+  const last = E.quarters.at(-1), today = etDay(Date.now());
+  const F = await finviz(sym).catch(() => null);
+  for (const q of F?.quarters || []) { // 발표일로 어느 분기인지 맞춘다(회사마다 회계연도 이름이 달라 이름은 쓰지 않는다)
+    const on = etDay(q.at), Q = E.quarters.filter((x) => { const d = (Date.parse(on) - Date.parse(x.end)) / 864e5; return d > 5 && d < 100; }).at(-1);
+    if (!Q || q.eps == null || q.epsEst == null || E.surprises.some((x) => x.end === Q.end)) continue;
+    E.surprises.push({ end: Q.end, reported: on, eps: q.eps, consensus: q.epsEst, surprise: q.epsEst ? (q.eps - q.epsEst) / Math.abs(q.epsEst) : null, src: 'Finviz' });
+    Q.epsAdj ??= q.eps; Q.consensus ??= q.epsEst; Q.reportedOn ??= on;
+  }
+  E.surprises.sort((a, b) => (a.end < b.end ? 1 : -1));
+  if (E.next?.date && E.next.date >= today) return;
+  const end = last ? new Date(Date.UTC(+last.end.slice(0, 4), +last.end.slice(5, 7) + 3, 0)).toISOString().slice(0, 10) : null; // 다음 분기 말(달 말일)
+  let date = finvizEarnDate(F?.snap?.Earnings), basis = 'finviz';
+  if (!date && end) {
+    const cik = await cikOf(sym, cache, origin).catch(() => null), L = cik ? await secRecent(cik, cache, origin).catch(() => []) : [];
+    const from = Date.parse(end) - 365 * 864e5;
+    // '잠정 실적'(TEM·JOBY는 1~2월 초에 따로 낸다)이 아니라 정식 발표일 = 분기·연간 보고서(10-Q·10-K)와 같은 날이거나 그 직전의 실적 공시
+    const inWin = (d) => { const n = (Date.parse(d) - from) / 864e5; return n > 5 && n < 100; };
+    const rpt = L.filter((x) => /^10-[QK]$/.test(x.form) && inWin(x.d)).map((x) => x.d).sort()[0];
+    const D = L.filter((x) => /^8-K/.test(x.form) && x.items.split(',').includes('2.02') && inWin(x.d) && (!rpt || x.d <= rpt)).map((x) => x.d).sort().at(-1);
+    if (D) { date = new Date(Date.parse(D) + 364 * 864e5).toISOString().slice(0, 10); basis = 'lastyear'; }
+  }
+  // 상장한 지 1년이 안 돼 작년 발표일이 없으면(SPCX 등) 지난 분기에 걸린 날수로 짐작한다
+  const lag = last?.reportedOn ? (Date.parse(last.reportedOn) - Date.parse(last.end)) / 864e5 : null;
+  if (!date && end && lag > 5 && lag < 100) { date = new Date(Date.parse(end) + lag * 864e5).toISOString().slice(0, 10); basis = 'lag'; }
+  if (!date || date < today) return;
+  const est = num(F?.snap?.['EPS next Q']);
+  E.next = { consensus: est, lastYearEps: null, analysts: null, ...(E.next || {}), date, estimated: true, basis, quarter: end };
+  if (E.next.consensus == null) E.next.consensus = est;
+}
+
 // 실적: 1시간 캐시, 새로고침 버튼(fresh)은 10분 넘은 캐시를 다시 받는다(실적 발표 당일에도 금방 반영)
 export async function handleEarnings(url, cache, cors, ctx, env) {
   const sym = pickSym(url);
   if (!(await knownSym(sym, cache, url.origin))) return unknownSym(cors);
   // 1시간마다 새로(새로고침 버튼은 10분), 그 사이엔 즉시 응답
-  return swr(cache, ctx, `${url.origin}/earnings?s=${sym}&v=swr5`, {
+  return swr(cache, ctx, `${url.origin}/earnings?s=${sym}&v=swr6`, {
     freshSec: url.searchParams.has('live') ? 120 : url.searchParams.has('fresh') ? 600 : 3600, keepSec: 7 * 86400, cors,
     build: async (prev) => {
       const E = await buildEarnings(sym, url.origin);
@@ -883,6 +936,7 @@ export async function handleEarnings(url, cache, cors, ctx, env) {
         } else if (I?.src === 'pr' && lastQ && !lastQ.reportedOn && Math.abs(Date.parse(I.end) - Date.parse(lastQ.end)) < 20 * 864e5) lastQ.reportedOn = I.filed; // 같은 분기인데 발표일이 아직 없으면
         if (I?.src === 'pr' && E.next?.date && E.next.date <= I.filed && Date.parse(I.end) >= Date.parse(E.quarters.at(-1).end) - 20 * 864e5) E.next = { ...E.next, date: null, estimated: false, confirmedBy: null }; // 이미 발표한 날짜는 '다음 발표'로 두지 않는다
       }
+      if (!KR_RE.test(sym) && (!E.sources?.nasdaq || !E.next?.date)) await fillEarnings(E, sym, cache, url.origin).catch(() => {});
       ctx.waitUntil(noteWatch(env, cache, url.origin, sym, E.next?.date).catch(() => {})); // 실적 공시 감시 목록에 올린다
       return JSON.stringify(E);
     },
@@ -1664,6 +1718,18 @@ function estCost(r, bars) {
   if ((r.chg || 0) > 0) return (prev * pb + r.chg * pq) / r.shares;
   return pb;
 }
+// Nasdaq이 막혔을 때: Finviz의 기관 보유 비율과 상위 기관(지분 %). 분기별 증감·보유 기관 수는 이 자료에 없어 비운다
+// 지분율 × 발행 주식 수로 주식 수를 만들지 않는다 — 기준 주식 수가 달라 실제 13F 신고 수량과 안 맞는다(알파벳의 SPCX: 계산 3.4억 주, 신고 5.6억 주)
+async function finvizHolders(sym) {
+  const F = await finviz(sym);
+  const own = pctNum(F.snap['Inst Own']);
+  if (own == null && !F.inst.length) throw new Error('기관 보유 데이터를 받지 못했습니다');
+  return {
+    at: new Date().toISOString(), symbol: sym, src: 'Finviz', est: null, ownershipPct: own, instTrans: pctNum(F.snap['Inst Trans']), sharesOut: magnitude(F.snap['Shs Outstand']),
+    totalValue: null, holders: null, increased: null, decreased: null, held: null, totalShares: null, newPos: null, soldOut: null,
+    top: F.inst.map((x) => ({ name: x.name, date: null, shares: null, value: null, pct: x.pct / 100 })), buyers: [], sellers: [],
+  };
+}
 export async function buildHolders(sym) {
   const base = `company/${sym}/institutional-holdings`;
   const barsP = dailyBars(sym).catch(() => null);
@@ -1675,7 +1741,7 @@ export async function buildHolders(sym) {
   if (tot.status !== 'fulfilled' || !tot.value) {
     const etf = await nasdaqJson(`quote/${sym}/info?assetclass=etf`).catch(() => null);
     if (etf?.primaryData) return { at: new Date().toISOString(), symbol: sym, etf: true, top: [], ownershipPct: null, holders: null, increased: null, decreased: null };
-    throw new Error('기관 보유 데이터를 받지 못했습니다');
+    return finvizHolders(sym);
   }
   const d = tot.value, os = d.ownershipSummary || {};
   const act = Object.fromEntries((d.activePositions?.rows || []).concat(d.newSoldOutPositions?.rows || []).map((r) => [r.positions, { holders: num(r.holders), shares: num(r.shares) }]));
@@ -1707,7 +1773,7 @@ export async function buildHolders(sym) {
 export async function handleHolders(url, cache, cors, ctx) {
   const sym = pickSym(url);
   if (!(await knownSym(sym, cache, url.origin))) return unknownSym(cors);
-  return swr(cache, ctx, `${url.origin}/holders?s=${sym}&v=swr2`, { freshSec: 6 * 3600, keepSec: 7 * 86400, cors, build: async () => JSON.stringify(await buildHolders(sym)) });
+  return swr(cache, ctx, `${url.origin}/holders?s=${sym}&v=swr3`, { freshSec: 6 * 3600, keepSec: 7 * 86400, cors, build: async () => JSON.stringify(await buildHolders(sym)) });
 }
 
 // ---------------------------------------------------------------- 애널리스트 의견 · 내부자 매매 (Nasdaq 집계)
@@ -1718,8 +1784,7 @@ export async function buildAnalyst(sym) {
     nasdaqJson(`company/${sym}/insider-trades?limit=12&type=ALL&sortColumn=lastDate&sortOrder=DESC`),
   ]);
   const T = tp.status === 'fulfilled' ? tp.value : null, I = ins.status === 'fulfilled' ? ins.value : null;
-  if (!T && !I) throw new Error('애널리스트·내부자 자료를 받지 못했습니다');
-  const co = T?.consensusOverview || null;
+    const co = T?.consensusOverview || null;
   const rowsOf = (tbl) => Object.fromEntries((tbl?.rows || []).map((r) => [r.insiderTrade, { m3: numP(r.months3), m12: numP(r.months12) }]));
   const cnt = rowsOf(I?.numberOfTrades), shr = rowsOf(I?.numberOfSharesTraded);
   return {
@@ -1729,8 +1794,8 @@ export async function buildAnalyst(sym) {
     insider: I ? {
       buys: cnt['Number of Open Market Buys'] || null, sells: cnt['Number of Sells'] || null,
       bought: shr['Number of Shares Bought'] || null, sold: shr['Number of Shares Sold'] || null, net: shr['Net Activity'] || null,
-      recent: (I.transactionTable?.table?.rows || []).map((r) => ({ name: r.insider, rel: r.relation, d: mdy(r.lastDate), type: r.transactionType, shares: num(r.sharesTraded), price: num(r.lastPrice), held: num(r.sharesHeld) })),
-    } : null,
+      src: 'Nasdaq', recent: (I.transactionTable?.table?.rows || []).map((r) => ({ name: r.insider, rel: r.relation, d: mdy(r.lastDate), type: r.transactionType, shares: num(r.sharesTraded), price: num(r.lastPrice), held: num(r.sharesHeld) })),
+    } : await finvizInsider(sym).catch(() => null),
   };
 }
 // Finviz: 증권사별 의견·목표가 변경 이력, 실적 발표 시각(장 전 BMO·장 후 AMC), 분기별 EPS·매출 실적과 예상
@@ -1758,36 +1823,75 @@ export async function buildMarketBeat(sym) {
   }
   return out;
 }
-export async function buildStreet(sym) {
-  const mbP = buildMarketBeat(sym).catch(() => []);
-  const r = await fetch(`https://finviz.com/quote.ashx?t=${sym}&p=d`, { headers: { 'user-agent': BROWSER_UA, accept: 'text/html' }, redirect: 'follow', signal: AbortSignal.timeout(9000) });
-  if (!r.ok) throw new Error('finviz ' + r.status);
-  const t = await r.text();
-  const cell = (c) => decodeXml(c.replace(/<[^>]+>/g, '')).replace(/&rarr;/g, '→').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim();
-  const brokers = [];
-  const i = t.indexOf('js-table-ratings');
-  if (i > 0) {
-    const seg = t.slice(i, t.indexOf('</table>', i) + 8);
-    for (const [, row] of seg.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)) {
-      const c = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => cell(m[1]));
-      if (c.length < 5) continue;
-      const m = c[0].match(/([A-Z][a-z]{2})-(\d{2})-(\d{2})/);
-      brokers.push({ d: m ? `20${m[3]}-${RATING_MON[m[1]]}-${m[2]}` : c[0], action: c[1], firm: c[2], rating: c[3], target: c[4] });
-    }
+// ---- Finviz 종목 페이지 한 장에서 읽는 것: 요약 숫자 · 증권사 의견 변경 · 분기 실적(예상·실제) · 내부자 거래 · 상위 기관
+const fvText = (h) => decodeXml(String(h).replace(/<[^>]+>/g, ' ')).replace(/&rarr;|\\u0026rarr;/g, '→').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim();
+const magnitude = (t) => { const m = String(t || '').match(/^(-?[\d.,]+)\s*([KMBT])?$/); return m ? parseFloat(m[1].replace(/,/g, '')) * ({ K: 1e3, M: 1e6, B: 1e9, T: 1e12 }[m[2]] || 1) : null; };
+const pctNum = (t) => { const m = String(t || '').match(/^(-?[\d.]+)%$/); return m ? +m[1] / 100 : null; };
+const etDay = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(ms);
+export function parseFinviz(t) {
+  const tds = (row) => [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => fvText(m[1]));
+  const cells = [...t.matchAll(/<td[^>]*snapshot-td2[^>]*>([\s\S]*?)<\/td>/g)].map((m) => fvText(m[1]));
+  const snap = {};
+  for (let k = 0; k + 1 < cells.length; k += 2) if (!(cells[k] in snap)) snap[cells[k]] = cells[k + 1]; // 같은 이름('EPS next Y')이 둘이면 앞의 것(금액)
+  // 증권사 의견: 최근 20건은 표(2026-12 새 모양: 'Dec 09, 2026'), 그보다 앞선 등급 변경은 차트 자료(JSON)에 있다
+  const brokers = [], seen = new Set();
+  const put = (b) => { const k = `${b.d}|${b.firm.toLowerCase()}`; if (b.d && b.firm && !seen.has(k)) { seen.add(k); brokers.push(b); } };
+  const i = t.indexOf('Implied Upside');
+  if (i > 0) for (const [, row] of t.slice(i, t.indexOf('</table>', i)).matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)) {
+    const c = tds(row.replace(/<span class="company-ticker"[^>]*>[\s\S]*?<\/span>\s*<\/span>/g, '')); // 회사 로고 대신 나오는 머리글자는 뺀다
+    const m = (c[0] || '').match(/^([A-Z][a-z]{2}) (\d{2}), (\d{4})$/);
+    if (m && c.length >= 5) put({ d: `${m[3]}-${RATING_MON[m[1]]}-${m[2]}`, action: c[1], firm: c[2], rating: c[3], target: c[4] });
   }
-  const snap = (label) => { const m = t.match(new RegExp('>' + label.replace(/[/]/g, '\\/') + '<[\\s\\S]{0,400}?<b[^>]*>([\\s\\S]*?)</b>')); return m ? cell(m[1]) : null; };
-  const earn = snap('Earnings'); // "Nov 03 AMC"
+  for (const m of t.matchAll(/\{"dateTimestamp":\d+,"eventType":"chartEvent\/ratings","ratings":\[[^\]]*\]\}/g)) {
+    try { const e = JSON.parse(m[0]); for (const r of e.ratings) put({ d: etDay(e.dateTimestamp * 1000), action: r.action || '', firm: r.analyst || '', rating: fvText(r.rating || ''), target: fvText(r.targetPrice || '') }); } catch {}
+  }
+  brokers.sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : 0));
   const quarters = [...t.matchAll(/\{"dateTimestamp":(\d+),"eventType":"chartEvent\/earnings"[^{}]*\}/g)].map((m) => { try { return JSON.parse(m[0]); } catch { return null; } }).filter(Boolean)
     .map((e) => ({ at: e.dateTimestamp * 1000, period: e.fiscalPeriod, eps: e.epsActual ?? null, epsEst: e.epsEstimate ?? null, sales: e.salesActual != null ? e.salesActual * 1e6 : null, salesEst: e.salesEstimate != null ? e.salesEstimate * 1e6 : null }));
+  // 내부자 거래(SEC Form 4) — 'Proposed Sale'(Form 144, 팔겠다는 예고)은 실제 거래가 아니라 뺀다
+  const insider = [...t.matchAll(/<tr class="[^"]*fv-insider-row[^"]*"[^>]*>([\s\S]*?)<\/tr>/g)].map((m) => tds(m[1])).map((c) => {
+    const m = (c[2] || '').match(/^([A-Z][a-z]{2}) (\d{2}) '(\d{2})$/);
+    return m ? { name: c[0], rel: c[1], d: `20${m[3]}-${RATING_MON[m[1]]}-${m[2]}`, type: c[3], price: num(c[4]), shares: num(c[5]), held: num(c[7]) } : null;
+  }).filter(Boolean);
+  let inst = [];
+  const J = t.match(/id="institutional-ownership-init-data-\d+"[^>]*>([\s\S]*?)<\/script>/);
+  if (J) try { inst = (JSON.parse(J[1]).managersOwnership || []).filter((x) => x.percOwnership > 0).map((x) => ({ name: x.name, pct: x.percOwnership })); } catch {}
+  return { snap, brokers, quarters, insider, inst };
+}
+async function finviz(sym) { // 같은 종목 페이지를 여러 카드가 함께 쓰도록 5분 저장
+  const C = globalThis.caches?.default, key = new Request(`https://cache.internal/finviz/${sym}?v=2`);
+  const hit = C && (await C.match(key).catch(() => null));
+  if (hit) return hit.json();
+  const r = await fetch(`https://finviz.com/quote.ashx?t=${sym.replace('.', '-')}&p=d`, { headers: { 'user-agent': BROWSER_UA, accept: 'text/html' }, redirect: 'follow', signal: AbortSignal.timeout(9000) });
+  if (!r.ok) throw new Error('finviz ' + r.status);
+  const F = parseFinviz(await r.text());
+  if (!Object.keys(F.snap).length) throw new Error('finviz 페이지 모양이 바뀜');
+  await C?.put(key, new Response(JSON.stringify(F), { headers: { 'cache-control': 'public, max-age=300' } })).catch(() => {});
+  return F;
+}
+export async function finvizInsider(sym) {
+  const all = (await finviz(sym)).insider, L = all.filter((r) => /^(buy|sale|option exercise)$/i.test(r.type));
+  if (!all.length) return null;
+  const day = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10), oldest = all.reduce((m, r) => (r.d < m ? r.d : m), all[0].d);
+  // 표는 최근 100건까지만 나온다 → 100건이 그 기간을 다 덮지 못하면 합계를 비운다(적게 센 숫자를 보여 주지 않게)
+  const sum = (re, from, f) => (all.length >= 100 && oldest > from ? null : L.filter((r) => re.test(r.type) && r.d >= from).reduce((a, r) => a + f(r), 0));
+  const two = (re, f) => ({ m3: sum(re, day(91), f), m12: sum(re, day(365), f) });
+  const buys = two(/^buy$/i, () => 1), sells = two(/^sale$/i, () => 1), bought = two(/^buy$/i, (r) => r.shares || 0), sold = two(/^sale$/i, (r) => r.shares || 0);
+  const net = Object.fromEntries(['m3', 'm12'].map((k) => [k, bought[k] == null ? null : bought[k] - sold[k]]));
+  return { src: 'Finviz', buys, sells, bought, sold, net, recent: L.slice(0, 12).map((r) => ({ ...r, type: /^sale$/i.test(r.type) ? 'Sell' : /^buy$/i.test(r.type) ? 'Buy' : 'Option Execute' })) };
+}
+export async function buildStreet(sym) {
+  const mbP = buildMarketBeat(sym).catch(() => []);
+  const F = await finviz(sym), earn = F.snap.Earnings || null;
   // 두 곳을 합친다: MarketBeat(목표가 변경까지) 우선 + 같은 날 같은 증권사가 없으면 Finviz 것도
   const mb = await mbP, key = (b) => `${b.d}|${String(b.firm).toLowerCase().split(/[\s,&.]+/)[0]}`, have = new Set(mb.map(key));
-  const merged = [...mb, ...brokers.filter((b) => !have.has(key(b)))].sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : 0));
-  return { brokers: merged.slice(0, 40), brokerSrc: mb.length ? 'MarketBeat · Finviz' : 'Finviz', earnings: earn, earningsTime: /AMC/.test(earn || '') ? 'AMC' : /BMO/.test(earn || '') ? 'BMO' : null, epsNextQ: snap('EPS next Q'), recom: snap('Recom'), quarters };
+  const merged = [...mb, ...F.brokers.filter((b) => !have.has(key(b)))].sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : 0));
+  return { brokers: merged.slice(0, 40), brokerSrc: mb.length ? 'MarketBeat · Finviz' : 'Finviz', earnings: earn, earningsTime: /AMC/.test(earn || '') ? 'AMC' : /BMO/.test(earn || '') ? 'BMO' : null, epsNextQ: F.snap['EPS next Q'] || null, recom: F.snap.Recom || null, quarters: F.quarters };
 }
 export async function handleAnalyst(url, cache, cors, ctx) {
   const sym = pickSym(url);
   if (!(await knownSym(sym, cache, url.origin))) return unknownSym(cors);
-  return swr(cache, ctx, `${url.origin}/analyst?s=${sym}&v=5`, {
+  return swr(cache, ctx, `${url.origin}/analyst?s=${sym}&v=6`, {
     freshSec: url.searchParams.has('live') ? 300 : 3 * 3600, keepSec: 7 * 86400, maxStaleSec: 12 * 3600, cors,
     build: async () => {
       const [a, st] = await Promise.allSettled([buildAnalyst(sym), buildStreet(sym)]);
@@ -1961,7 +2065,7 @@ export async function handleOptions(url, cache, cors, ctx) {
     freshSec: 900, keepSec: 86400, maxStaleSec: 3 * 3600, cors,
     build: async () => {
       const r = await fetch(`https://cdn-api.cboe.com/api/global/delayed_quotes/options/${sym}.json`, { headers: { 'user-agent': BROWSER_UA }, redirect: 'follow', signal: AbortSignal.timeout(12000) });
-      if (!r.ok) throw new Error(r.status === 403 || r.status === 404 ? '이 종목은 상장 옵션이 없어요' : 'cboe ' + r.status);
+      if (!r.ok) throw new Error(r.status === 404 || (r.status === 403 && !/cloudflare|blocked/i.test(await r.text().catch(() => ''))) ? '이 종목은 상장 옵션이 없어요' : r.status === 403 ? '옵션 자료 제공처(CBOE)가 접속을 막고 있어요' : 'cboe ' + r.status);
       const J = await r.json();
       return JSON.stringify({ ...optionsSummary(J.data, e), src: J.timestamp || null }); // src: CBOE 자료 시각(미국 동부)
     },
@@ -2268,6 +2372,15 @@ const KR_US_ALIAS = [['슈드', 'SCHD'], ['제피', 'JEPI'], ['제피큐', 'JEPQ
 const cleanCo = (s) => String(s || '').replace(/\s+(Class [A-Z] )?(Common Stock|Ordinary Shares|Common Shares|American Depositary Shares.*)$/i, '').trim();
 const nasdaqLookup = async (q) => ((await nasdaqJson(`autocomplete/slookup/10?search=${encodeURIComponent(q)}`)) || []).filter((x) => /STOCKS|ETF/i.test(x.asset || '') && SYM_RE.test(x.symbol || ''))
   .map((x) => ({ symbol: x.symbol, name: cleanCo(x.name), exchange: x.exchange || '', asset: x.asset, industry: x.industry || '' }));
+// Yahoo 검색 — 미국 거래소에 상장된 주식·ETF만(우선주·채권 'F-PD'·해외 상장·옵션·선물 제외)
+const YH_US = { NMS: 'NASDAQ', NGM: 'NASDAQ', NCM: 'NASDAQ', NYQ: 'NYSE', ASE: 'NYSE American', PCX: 'NYSE Arca', BTS: 'Cboe' };
+async function yahooLookup(q) {
+  const r = await fetch(`https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(String(q).replace('.', '-'))}&quotesCount=15&newsCount=0`, { headers: { 'user-agent': BROWSER_UA }, signal: AbortSignal.timeout(6000) });
+  if (!r.ok) throw new Error('yahoo search ' + r.status);
+  return ((await r.json())?.quotes || []).filter((x) => YH_US[x.exchange] && /^(EQUITY|ETF)$/.test(x.quoteType) && !/-P[A-Z]?$/.test(x.symbol))
+    .map((x) => ({ symbol: x.symbol.replace('-', '.'), name: cleanCo(x.longname || x.shortname || x.symbol), exchange: YH_US[x.exchange], asset: x.quoteType === 'ETF' ? 'ETF' : 'STOCKS', industry: x.industry || '' }))
+    .filter((x) => SYM_RE.test(x.symbol)).slice(0, 10);
+}
 async function krUsLookup(q) {
   const t = q.replace(/\s+/g, '');
   const r = await fetch(`https://ac.stock.naver.com/ac?q=${encodeURIComponent(q)}&target=stock`, { headers: { 'user-agent': BROWSER_UA, accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
@@ -2287,9 +2400,9 @@ async function krEnName(sym) {
 export async function handleLookup(url, cache, cors, ctx) {
   const q = String(url.searchParams.get('q') || '').trim().slice(0, 40);
   if (!q) return json({ results: [] }, cors);
-  return swr(cache, ctx, `${url.origin}/lookup?q=${encodeURIComponent(q.toLowerCase())}&v=6`, {
+  return swr(cache, ctx, `${url.origin}/lookup?q=${encodeURIComponent(q.toLowerCase())}&v=7`, {
     freshSec: 86400, keepSec: 7 * 86400, cors,
-    build: async () => JSON.stringify({ results: KR_RE.test(q.toUpperCase()) ? await krEnName(q.toUpperCase()) : /[가-힣ㄱ-ㅎ]/.test(q) ? await krUsLookup(q) : await nasdaqLookup(q) }),
+    build: async () => JSON.stringify({ results: KR_RE.test(q.toUpperCase()) ? await krEnName(q.toUpperCase()) : /[가-힣ㄱ-ㅎ]/.test(q) ? await krUsLookup(q) : await nasdaqLookup(q).then((L) => (L.length ? L : yahooLookup(q))).catch(() => yahooLookup(q)) }),
   });
 }
 
@@ -2686,7 +2799,7 @@ export async function pushTick(env, at = Date.now()) {
   for (const [, r] of recs) for (const sym of Object.keys(r.t || {})) (/\.K[SQ]$/.test(sym) ? kr : us).add(sym);
   if (us.size || kr.size) {
     const Q = {};
-    await Promise.all([...us].slice(0, 30).map(async (sym) => { Q[sym] = await nasdaqQuote(sym, 'stocks').catch(() => nasdaqQuote(sym, 'etf')).catch(() => null); }));
+    await Promise.all([...us].slice(0, 30).map(async (sym) => { Q[sym] = await nasdaqQuote(sym, 'stocks').catch(() => nasdaqQuote(sym, 'etf')).catch(() => yahooQuote(yahooSym(sym))).catch(() => null); }));
     if (kr.size) Object.assign(Q, await buildKrQuote([...kr].slice(0, 40)).catch(() => ({})));
     for (const [name, r] of recs) {
       let changed = false;
@@ -2717,7 +2830,10 @@ export async function pushTick(env, at = Date.now()) {
       const m = text.match(/(\d{1,2}\/\d{1,2}\/\d{4})/);
       // 알고리즘으로 짐작한 날짜(estimated)는 틀릴 수 있어 알리지 않는다
       if (m && mdy(m[1]) === etToday && !/estimated|algorithm/i.test(text)) today.add(sym);
-    } catch {}
+    } catch { // Nasdaq이 막혔을 때: Finviz 실적 일정이 오늘이고 발표 시각(장 전·장 후)까지 나와 있을 때만
+      const t = (await finviz(sym).catch(() => null))?.snap?.Earnings || '';
+      if (/BMO|AMC/.test(t) && finvizEarnDate(t, at) === etToday) today.add(sym);
+    }
   }));
   if (!today.size) return;
   for (const [name, r] of recs) {
@@ -2852,6 +2968,10 @@ async function buildDividends(sym) {
       break;
     } catch {}
   }
+  if (!next && !KR_RE.test(sym) && events.length) { // Nasdaq이 막혔을 때: 앞으로 올 배당락일만(금액·지급일은 앱이 지난 배당으로 추정)
+    const m = String((await finviz(sym).catch(() => null))?.snap?.['Dividend Ex-Date'] || '').match(/^([A-Z][a-z]{2}) (\d{2}), (\d{4})$/), ex = m ? `${m[3]}-${RATING_MON[m[1]]}-${m[2]}` : null;
+    if (ex && ex > ymdUtc(Date.now() - 86400000) && !events.some((e) => e.ex === ex)) next = { ex, pay: null, amt: null };
+  }
   const krName = KR_RE.test(sym) ? (await naverBasic(sym).catch(() => null))?.stockName : null; // 한국 종목은 한글 이름
   return { at: new Date().toISOString(), symbol: sym, name: krName || m.longName || m.shortName || sym, type: m.instrumentType || '', currency: m.currency || 'USD', price: m.regularMarketPrice ?? null, events, splits, pay, next };
 }
@@ -2859,7 +2979,7 @@ export async function handleDividends(url, cache, cors, ctx) {
   const sym = String(url.searchParams.get('s') || '').toUpperCase();
   if (!symOk(sym)) return json({ error: 'bad request' }, cors, 400);
   if (!(await knownSym(sym, cache, url.origin))) return unknownSym(cors);
-  return swr(cache, ctx, `${url.origin}/dividends?v=3&s=${sym}`, { freshSec: 12 * 3600, keepSec: 7 * 86400, cors, build: async () => JSON.stringify(await buildDividends(sym)) });
+  return swr(cache, ctx, `${url.origin}/dividends?v=4&s=${sym}`, { freshSec: 12 * 3600, keepSec: 7 * 86400, cors, build: async () => JSON.stringify(await buildDividends(sym)) });
 }
 
 // ---------------------------------------------------------------- 시장 전체 뉴스 (키워드 속보·브리핑용) — 신뢰 매체 RSS만
@@ -2940,7 +3060,7 @@ async function handleEarnSumRaw(url, cache, cors, ctx, env) {
   const sym = pickSym(url);
   if (!(await knownSym(sym, cache, url.origin))) return unknownSym(cors);
   if (KR_RE.test(sym)) return handleKrEarnSum(url, cache, cors, ctx, env, sym);
-  const E = await (async () => { try { const r = await cache.match(new Request(`${url.origin}/earnings?s=${sym}&v=swr5`)); if (r) return await r.json(); } catch {} return buildEarnings(sym).catch(() => null); })();
+  const E = await (async () => { try { const r = await cache.match(new Request(`${url.origin}/earnings?s=${sym}&v=swr6`)); if (r) return await r.json(); } catch {} return buildEarnings(sym).catch(() => null); })();
   // 발표 직후에는 EPS 서프라이즈(Nasdaq)가 재무제표보다 먼저 들어온다 → 더 최근 것을 기준 분기로
   const qL = (E?.quarters || []).at(-1), sL = (E?.surprises || []).find((x) => x.reported);
   let last = sL && (!qL?.reportedOn || sL.end > qL.end) ? { end: sL.end, reportedOn: sL.reported } : qL;
@@ -2976,7 +3096,7 @@ async function handleEarnSumRaw(url, cache, cors, ctx, env) {
   const base = `${url.origin}${url.pathname.startsWith('/api/') ? '/api' : ''}`;
   if (!(await cache.match(new Request(`${url.origin}/news?s=${sym}&v=swr`)))) await fetch(`${base}/news?s=${sym}`).catch(() => null);
   // 캐시에 없으면 받아 온 응답을 바로 쓴다(캐시 저장은 뒤에서 끝나서 곧바로 다시 읽으면 비어 있다)
-  try { const r = await cache.match(new Request(`${url.origin}/analyst?s=${sym}&v=5`)); const A = r ? await r.json() : await fetch(`${base}/analyst?s=${sym}`).then((x) => x.json()).catch(() => null); fv = (A?.street?.quarters || []).filter((x) => x.sales != null && Math.abs(x.at - Date.parse(last.reportedOn + 'T12:00:00Z')) < 5 * 86400000).at(-1) || null; } catch {}
+  try { const r = await cache.match(new Request(`${url.origin}/analyst?s=${sym}&v=6`)); const A = r ? await r.json() : await fetch(`${base}/analyst?s=${sym}`).then((x) => x.json()).catch(() => null); fv = (A?.street?.quarters || []).filter((x) => x.sales != null && Math.abs(x.at - Date.parse(last.reportedOn + 'T12:00:00Z')) < 5 * 86400000).at(-1) || null; } catch {}
   const news = (await newsFor(sym, url.origin, cache, env, 10 * 86400000)).filter((n) => Date.parse(n.t) >= Date.parse(last.reportedOn + 'T00:00:00Z') - 864e5 && /earn|result|quarter|revenue|guidance|EPS|실적|분기|매출|가이던스/i.test(n.title || '')).slice(0, 6); // 발표 전 추측 기사는 빼고 발표 무렵 뉴스만
   const usd = (v) => (v == null ? '모름' : Math.abs(v) >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : `$${(v / 1e6).toFixed(0)}M`);
   const nasOk = sur?.eps != null && !(sur.eps === sur.consensus && !sur.surprise && Date.now() - Date.parse(sur.reported) < 10 * 864e5);
@@ -3768,7 +3888,7 @@ async function briefSym(sym, url, cache, ctx, env) {
   const hit = await cache.match(key);
   if (hit) return hit.json();
   let q = null;
-  try { q = await nasdaqQuote(sym, QUOTE_SYMBOLS[sym] || 'stocks'); } catch {}
+  try { q = await nasdaqQuote(sym, QUOTE_SYMBOLS[sym] || 'stocks').catch(() => yahooQuote(yahooSym(sym))); } catch {}
   let news = await newsFor(sym, url.origin, cache, env);
   if (!news.length) { try { await handleNews(new URL(`${url.origin}/news?s=${sym}`), cache, {}, ctx, env); news = await newsFor(sym, url.origin, cache, env); } catch {} }
   let text = null;

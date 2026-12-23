@@ -1,0 +1,107 @@
+name: deploy (PC 없이 배포)
+
+# PC가 꺼져 있어도 GitHub 서버가 대신 올린다(휴대폰의 Claude 클라우드 작업에서도 같은 방법).
+#   test 또는 claude/… 브랜치에 push  → 테스트 사이트 + 화면 자동 점검 + 디스코드 알림
+#   release 브랜치에 push             → 실제 사이트 (git push origin main:release) — 사용자가 "배포해줘"라고 했을 때만
+#   GitHub 앱·웹 Actions 탭의 Run workflow → 테스트/실제 고르기
+# 필요한 GitHub Secrets: CLOUDFLARE_API_TOKEN(Pages:Edit · Workers Scripts:Edit · Workers KV Storage:Edit) · CLOUDFLARE_ACCOUNT_ID · (선택) DISCORD_WEBHOOK_URL
+on:
+  push:
+    branches: [test, 'claude/**', release]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: '어디에 올릴까요?'
+        type: choice
+        options: [test, prod]
+        default: test
+
+concurrency:
+  group: deploy-${{ (github.ref_name == 'release' || inputs.target == 'prod') && 'prod' || 'test' }}
+  cancel-in-progress: false
+
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+  WRANGLER_SEND_METRICS: 'false'
+  PYTHONUTF8: '1'
+
+jobs:
+  test:
+    if: github.ref_name != 'release' && inputs.target != 'prod'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: 도구 받기(파일 줄이기에 쓰는 esbuild가 함께 들어 있음)
+        run: npx -y wrangler@4.156.2 --version
+      - name: 테스트 사이트에 올리기
+        run: python deploy.py test
+      - name: 화면 자동 점검
+        id: check
+        run: |
+          sleep 10
+          node tools/screencheck.mjs 2>&1 | tee check.log || true
+          { echo '```'; cat check.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: 결과 알림
+        if: always()
+        env:
+          OK: ${{ job.status }}
+        run: |
+          python - <<'PY'
+          import os, deploy
+          log = open('check.log', encoding='utf-8').read().strip().splitlines() if os.path.exists('check.log') else []
+          run = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+          if os.environ['OK'] == 'success':
+              deploy.notify('🧪 테스트 사이트 준비됨', (log[0] if log else '') + '\n확인해 보시고 괜찮으면 "배포해줘"라고 말씀해 주세요.', 'https://test.my-fire-portfolio.pages.dev', 0xF2994A)
+          else:
+              deploy.notify('❌ 테스트 배포 실패', '자세한 내용은 링크에서 볼 수 있어요.', run, 0xE5484D)
+          PY
+
+  prod:
+    if: github.ref_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.target == 'prod')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main, fetch-depth: 0 }
+      - name: 실제 배포는 main에 들어간 코드만
+        if: github.ref_name == 'release'
+        run: git merge-base --is-ancestor "$GITHUB_SHA" HEAD || { echo "::error::main에 없는 커밋이에요. 먼저 main에 합쳐 주세요."; exit 1; }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: 준비
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          npx -y wrangler@4.156.2 --version
+          LAST=$(git describe --tags --abbrev=0 --match 'v20*' || true)
+          if [ -z "$LAST" ] || ! git diff --quiet "$LAST" HEAD -- worker; then echo "WORKER=1" >> "$GITHUB_ENV"; fi
+      - name: 서버(워커)가 바뀌었으면 먼저 올리기
+        if: env.WORKER == '1'
+        run: cd worker && npx -y wrangler@4.156.2 deploy
+      - name: 실제 사이트에 올리기(버전·업데이트 소식·알림 포함)
+        run: python deploy.py prod --yes
+      - name: 업데이트 소식 파일 저장
+        run: |
+          git add assets/whatsnew.js
+          git diff --cached --quiet || git commit -m "Update what's-new data"
+          git pull --rebase origin main
+          git push origin HEAD:main --follow-tags
+      - name: 검색 엔진에 알리기
+        continue-on-error: true
+        run: python indexnow.py
+      - name: 실패 알림
+        if: failure()
+        run: python -c "import os,deploy; deploy.notify('❌ 실제 배포가 끝까지 되지 않았어요', '자세한 내용은 링크에서 볼 수 있어요.', f\"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}\", 0xE5484D)"

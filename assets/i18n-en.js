@@ -1232,7 +1232,7 @@ window.__I18N_EN = {
 "최근 24시간 가격": "Last 24h price",
 "최근 24시간 동안 Arc 온체인 이벤트를 직접 집계했습니다.": "Counted directly from Arc on-chain events over the last 24 hours.",
 "최근 2분기 평균 소진": "Avg burn of last 2 quarters",
-"최근 3개월": "Last 3 months",
+"최근 3개월": "last 3 months",
 "최근 48시간 동안 키워드가 들어간 기사가 없어요.": "No articles with your keywords in the last 48 hours.",
 "최근 7일": "Last 7 days",
 "최근 7일 순발행 효과": "Effect of last 7 days' net mint",
@@ -2157,7 +2157,17 @@ window.__I18N_EN = {
 ": 전날 종가(미국 정규장) 대비 — 보유 현황·증권사 앱과 같은 기준이에요(": ": vs the previous close (US regular session) — the same basis as your holdings and brokerage apps (",
 "). 가격 범위·거래대금은 최근 24시간 기준이에요.": "). The price range and volume cover the last 24 hours.",
 "추세선": "Trendlines",
-"가격대": "Levels"
+"가격대": "Levels",
+"전체 주식 중 기관 몫": "share held by institutions",
+"최근 3개월 기관 보유 변화": "Institutional change, 3 mo",
+"기관이 늘리는 중": "institutions are adding",
+"기관이 줄이는 중": "institutions are trimming",
+"지금은 자료 제공처 사정으로 기관별 지분율까지만 보여 드려요. 13F는 분기가 끝나고 45일 안에 내는 보고서라 최대 4개월 전 기준이에요.": "Only ownership percentages are available right now because of a data-source outage. 13F reports are filed within 45 days after each quarter, so they can be up to 4 months old.",
+"아직 회사가 날짜를 발표하지 않아서, 작년 같은 분기 발표일로 짐작한 날짜예요.": "The company hasn't announced a date yet, so this is a guess based on last year's report for the same quarter.",
+"회사가 날짜를 공식 발표하기 전까지는 예상 날짜예요.": "This is an estimate until the company announces the date.",
+"두바이 공항↔마리나 버티포트 첫 비행(조종사만 탑승)": "First flights between Dubai airport and Marina vertiports (pilot only)",
+"Personalis 인수 규제 심사 통과(12/1 인수 완료)": "Personalis acquisition cleared regulatory review (closed 12/1)",
+"3분기 실적 발표(10/20) 후 2번째 거래일": "2nd trading day after Q3 earnings (10/20)"
 };
 // 영어 보기: 화면에 나타나는 한국어 문구를 사전(window.__I18N_EN)으로 바꾼다.
 // 1) 문구 전체가 사전에 있으면 그대로 2) 날짜·시간·단위 규칙 3) 문구 안의 아는 조각을 바꾸고 남은 조사를 정리.

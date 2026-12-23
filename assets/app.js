@@ -2294,6 +2294,7 @@
       const k8 = N.filings?.find((f) => /^8-K/.test(f.form));
       const fresh8k = k8 && Date.now() - Date.parse(k8.d) < 3 * 86400000;
       for (const it of analystSummary('CRCL')) add(...it);
+      const UP = updSummary('CRCL'); if (UP) add(...UP);
       if (off || fresh8k) add('neu', 'news:c-news', `${fresh8k ? `<b>8-K 공시</b>(${md(isoToTs(k8.d))}) · ` : ''}${off ? `최신 발표: ${esc(ttl(off).length > 48 ? off.title.slice(0, 47) + '…' : off.title)}` : ''}`, fresh8k ? '신규 8-K 공시' : null, 1);
     }
 
@@ -2814,7 +2815,7 @@
         if (j.error) throw new Error(j.error);
         (state.options ||= {})[sym] = j;
         if (state.optionsErr) delete state.optionsErr[sym];
-      } catch (er) { (state.optionsErr ||= {})[sym] = String(er.message || er); if (!state.options?.[sym] && !/옵션이 없어요/.test(er.message)) throw er; }
+      } catch (er) { (state.optionsErr ||= {})[sym] = String(er.message || er); if (!state.options?.[sym] && !/옵션이 없어요|막고 있어요/.test(er.message)) throw er; }
     },
     async market() { const j = await getJ(`${NEWS_API}/market`, 15000); if (j.error) throw new Error(j.error); state.market = j; },
     async feargreed() { const j = await getJ(`${NEWS_API}/feargreed${freshSync() ? '?fresh=1' : ''}`, 15000); if (j.error) throw new Error(j.error); state.fg = j; }, // 공포·탐욕 지수(서버 15분 캐시)
@@ -6287,7 +6288,7 @@ ${what.join(' · ')}
         <div class="er-next-h"><span>다음 실적 발표</span>${N.estimated ? '<span class="tone neu">예상일</span>' : '<span class="tone pos">확정</span>'}</div>${N.confirmedBy ? `<a class="er-src" href="${safeUrl(N.confirmedBy.url)}" target="_blank" rel="noopener">📢 ${+N.confirmedBy.on.slice(5, 7)}/${+N.confirmedBy.on.slice(8)} 회사 발표로 확정 · ${esc(N.confirmedBy.title.slice(0, 80))}</a>` : ''}
         <div class="er-next-d"><b>${krDate(N.date)}</b><span class="er-dday">${dd > 0 ? `D-${dd}` : dd === 0 ? 'D-DAY' : '발표 완료'}</span></div>
         <div class="er-next-m">${N.quarter ? qLabelLong(N.quarter) + ' 실적 · ' : ''}예상 EPS <b>${N.consensus != null ? '$' + N.consensus.toFixed(2) : '–'}</b>${N.low != null ? ` (범위 $${N.low.toFixed(2)}~$${N.high.toFixed(2)}${N.analysts ? `, ${N.analysts}명` : ''})` : ''}${N.lastYearEps != null ? ` · 작년 같은 분기 $${N.lastYearEps.toFixed(2)}` : ''}</div>
-        ${N.estimated ? '<p class="note">서클이 날짜를 공식 발표하기 전까지는 과거 발표 패턴으로 추정한 날짜입니다(Zacks).</p>' : ''}
+        ${estNote(N)}
       </div>` : '';
 
     const tiles = last ? `
@@ -6593,6 +6594,32 @@ ${what.join(' · ')}
     if (m < 24 * 60) return EN ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 60)}시간 전`;
     return hm(it.t);
   };
+
+  // ---- 📌 실적 발표 뒤 큰 소식(data/updates.json — 공시·보도자료 원문에서 확인해 넣은 값, 100일 안의 것만)
+  let updP = null;
+  const loadUpdates = () => (updP ? null : (updP = getJ(`data/updates.json?t=${Math.floor(Date.now() / 3600000)}`).then((j) => { state.updates = j.u || {}; }).catch(() => { state.updates = {}; })));
+  function updatesOf(sym) {
+    if (!state.updates) { loadUpdates()?.then(() => { renderUpdates(); if (state.stock === 'CRCL') renderSummary(); else renderSSummary(); }); return []; }
+    return (state.updates[bizKey(sym)] || []).filter((x) => Date.now() - Date.parse(x.d) < 100 * 86400000);
+  }
+  function renderUpdates(sym = state.stock) {
+    const id = sym === 'CRCL' ? 'upd' : 'supd', el = document.getElementById('c-' + id);
+    if (!el) return;
+    const L = updatesOf(sym);
+    el.hidden = !L.length;
+    if (!L.length) return;
+    card(id, {
+      title: EN ? '📌 Big news since the last earnings' : '📌 실적 발표 뒤 큰 소식', sub: EN ? 'Checked against filings and announcements' : '공시·발표 원문에서 확인한 내용이에요',
+      body: `<ul class="upd-l" data-noi18n>${L.map((x) => `<li${x.warn ? ' class="warn"' : ''}><b>${md(isoToTs(x.d))}</b><span>${esc(tx(x))} <a href="${safeUrl(x.url)}" target="_blank" rel="noopener">${EN ? 'Source' : '원문'}</a></span></li>`).join('')}</ul>`,
+    });
+  }
+  // 요약 카드 한 줄: 가장 최근 소식의 첫 문장(45일 안) — 누르면 뉴스 화면의 목록으로
+  function updSummary(sym) {
+    const x = updatesOf(sym)[0];
+    if (!x || Date.now() - Date.parse(x.d) > 45 * 86400000) return null;
+    const s = tx(x), one = s.match(EN ? /^.+?[a-z)]\.(?=\s|$)/ : /^.+?[요다]\.(?=\s|$)/)?.[0] || s;
+    return [x.warn ? 'neg' : 'neu', sym === 'CRCL' ? 'news:c-upd' : 'snews:c-supd', `📌 <b>${md(isoToTs(x.d))}</b> <span data-noi18n>${esc(one)}</span>`, null, x.warn ? 3 : 2];
+  }
 
   function renderNewsSummary(sym = state.stock) {
     const U = NEWS_UI[sym], N = U.getN();
@@ -7373,6 +7400,25 @@ ${what.join(' · ')}
     const H = state.holders[sym], S = STOCK_INFO[sym];
     const title = '기관 보유 현황';
     if (!H) { card(id, { title, info: INFO.holders, body: '<p class="skeleton">기관 보유 현황 불러오는 중…</p>' }); return; }
+    if (H.src === 'Finviz') { // 지분율만 있는 예비 자료(늘리고 줄인 곳·주식 수는 없음)
+      const L = H.top.slice(0, 10).map((r, i) => {
+        const inst = instOf(r.name);
+        return `<li><span class="h-rank${i < 3 ? ' top3' : ''}" aria-label="${i + 1}위">${i + 1}</span><div class="h-name"><b>${esc(inst ? inst[1] : titleCase(r.name))}</b>${inst ? `<small>${esc(titleCase(r.name))}</small>` : ''}</div>
+        <div class="h-sh"></div><div class="h-chg"><b>${pctPlain(r.pct, 2)}</b></div></li>`;
+      }).join('');
+      const tr = H.instTrans;
+      card(id, {
+        title, sub: `${S.short} · 13F 신고 기준 · Finviz${H.at ? ` · ${asOf(H.at)}` : ''}`, info: INFO.holders,
+        body: `<div class="ns-grid h-grid">
+          <div><span>기관 보유 비율</span><b>${H.ownershipPct != null ? pctPlain(H.ownershipPct) : '–'}</b><small>전체 주식 중 기관 몫</small></div>
+          <div><span>최근 3개월 기관 보유 변화</span><b class="${cls(tr)}">${tr != null ? pct(tr, 1) : '–'}</b><small>${tr > 0 ? '기관이 늘리는 중' : tr < 0 ? '기관이 줄이는 중' : ''}</small></div>
+        </div>
+        ${guruLine(sym)}
+        ${L ? `${more(id + ':more', EN ? `See the ${Math.min(10, H.top.length)} largest holders` : `지분이 큰 기관 ${Math.min(10, H.top.length)}곳 보기`)}<ul class="h-list">${L}</ul></details>` : ''}
+        <p class="note">지금은 자료 제공처 사정으로 기관별 지분율까지만 보여 드려요. 13F는 분기가 끝나고 45일 안에 내는 보고서라 최대 4개월 전 기준이에요.</p>`,
+      });
+      return;
+    }
     const latest = H.top.reduce((m, r) => (r.date > m ? r.date : m), '');
     const tab = HOLD_TABS.some(([k]) => k === state.holdTab) ? state.holdTab : 'top';
     let rows = tab === 'buy' ? H.buyers : tab === 'sell' ? H.sellers : tab === 'major' ? H.top.filter((r) => instOf(r.name)?.[2]) : H.top.slice(0, 12);
@@ -7735,7 +7781,7 @@ ${what.join(' · ')}
     const A = state.analyst?.[sym], V = analystView(sym), S = STOCK_INFO[sym];
     const title = '애널리스트 의견';
     if (!A) { card(id, { title, info: INFO.analyst, body: '<p class="skeleton">불러오는 중…</p>' }); return; }
-    if (!V) { card(id, { title, sub: `${S.short} · Nasdaq 집계`, info: INFO.analyst, body: `<p class="note" style="margin-top:12px">아직 애널리스트 목표가 집계가 없어요. 집계가 나오면 자동으로 보여요.</p>${brokersHtml(sym) ? `${more(id + ':more', '증권사별 의견 보기')}${brokersHtml(sym)}</details>` : ''}` }); return; }
+    if (!V) { card(id, { title, sub: S.short, info: INFO.analyst, body: `<p class="note" style="margin-top:12px">아직 애널리스트 목표가 집계가 없어요. 집계가 나오면 자동으로 보여요.</p>${brokersHtml(sym) ? `${more(id + ':more', '증권사별 의견 보기')}${brokersHtml(sym)}</details>` : ''}` }); return; }
     const { T, n, px: p0, up } = V;
     const w = (k) => (n ? (T[k] / n) * 100 : 0);
     const span = T.high - T.low || 1, at = (v) => Math.min(100, Math.max(0, ((v - T.low) / span) * 100));
@@ -7815,6 +7861,9 @@ ${what.join(' · ')}
   function renderOptions(sym = state.stock, id = sym === 'CRCL' ? 'options' : 'soptions') {
     if (!document.getElementById('c-' + id)) return;
     const O = state.options?.[sym], S = STOCK_INFO[sym], title = '옵션 시장 심리';
+    const oc = document.getElementById('c-' + id), shut = !O && /막고 있어요/.test(state.optionsErr?.[sym] || '');
+    if (oc.dataset.shut || shut) { oc.hidden = shut || isKR(sym); if (shut) oc.dataset.shut = '1'; else delete oc.dataset.shut; }
+    if (shut) return;
     if (!O) { card(id, { title, info: INFO.options, body: `<p class="skeleton">${state.optionsErr?.[sym] ? esc(state.optionsErr[sym]) : '불러오는 중…'}</p>` }); return; }
     const [tone, label] = optTone(O), sp0 = O.spot;
     const mv = (x, lbl) => (x ? `<div><span>${lbl}</span><b>±${(x.move * 100).toFixed(1)}%</b><small>${md(isoToTs(x.exp))} 만기(${x.days}일) · ${price(sp0 * (1 - x.move))}~${price(sp0 * (1 + x.move))}</small></div>` : '');
@@ -8391,7 +8440,7 @@ ${what.join(' · ')}
         <div class="h-chg"><span class="${sell ? 'down' : buy ? 'up' : ''}">${sell ? '-' : buy ? '+' : ''}${unit(r.shares)}주</span><small>보유 ${unit(r.held)}주</small></div></li>`;
     }).join('');
     card(id, {
-      title, sub: `${S.short} · 임원·이사·대주주의 실제 매매(SEC Form 4) · Nasdaq 집계`, info: INFO.insider,
+      title, sub: `${S.short} · 임원·이사·대주주의 실제 매매(SEC Form 4) · ${I.src === 'Finviz' ? 'Finviz' : 'Nasdaq'} 집계`, info: INFO.insider,
       body: `<div class="tbl-wrap"><table class="ins-tbl">
           <thead><tr><th></th><th>최근 3개월</th><th>최근 12개월</th></tr></thead>
           <tbody>
@@ -8770,9 +8819,11 @@ ${what.join(' · ')}
         <div class="er-next-h"><span>다음 실적 발표</span>${N.estimated ? '<span class="tone neu">예상일</span>' : '<span class="tone pos">확정</span>'}</div>${N.confirmedBy ? `<a class="er-src" href="${safeUrl(N.confirmedBy.url)}" target="_blank" rel="noopener">📢 ${+N.confirmedBy.on.slice(5, 7)}/${+N.confirmedBy.on.slice(8)} 회사 발표로 확정 · ${esc(N.confirmedBy.title.slice(0, 80))}</a>` : ''}
         <div class="er-next-d"><b>${krDate(N.date)}</b><span class="er-dday">${dd > 0 ? `D-${dd}` : dd === 0 ? 'D-DAY' : '발표 완료'}</span></div>
         <div class="er-next-m">${N.quarter ? qLabelLong(N.quarter) + ' 실적 · ' : ''}예상 EPS <b>${N.consensus != null ? '$' + N.consensus.toFixed(2) : '–'}</b>${N.low != null ? ` (범위 $${N.low.toFixed(2)}~$${N.high.toFixed(2)}${N.analysts ? `, ${N.analysts}명` : ''})` : ''}${N.lastYearEps != null ? ` · 작년 같은 분기 $${N.lastYearEps.toFixed(2)}` : ''}</div>
-        ${extra}
+        ${estNote(N)}${extra}
       </div>${sym ? voteBlock(sym) : ''}`;
   }
+  // 회사가 아직 확정하지 않은 발표일이 어디서 나온 날짜인지
+  const estNote = (N) => (!N.estimated ? '' : `<p class="note">${N.basis === 'lag' ? (EN ? 'The company has not announced a date yet, so this is a guess based on how long its last report took.' : '아직 회사가 날짜를 발표하지 않아서, 지난 분기에 걸린 기간으로 짐작한 날짜예요.') : N.basis === 'lastyear' ? '아직 회사가 날짜를 발표하지 않아서, 작년 같은 분기 발표일로 짐작한 날짜예요.' : '회사가 날짜를 공식 발표하기 전까지는 예상 날짜예요.'}</p>`);
   const earnSkeleton = (sym, id) => card(id, { title: `${STOCK_INFO[sym].short} 실적`, info: INFO.searnings, body: `<p class="skeleton">${st(sym).earnErr ? '실적을 불러오지 못했습니다. 새로고침으로 다시 시도하세요.' : '실적 불러오는 중…'}</p>` });
   // EPS: 회계 기준(SEC)을 먼저, 시장 예상과 비교하는 조정 EPS(Nasdaq)가 다르면 함께 — 일회성 이익·손실 때문에 크게 다를 수 있다
   const withPrEps = (sym, Q) => {
@@ -8891,7 +8942,7 @@ ${what.join(' · ')}
     const q = pq(sym), pr = S.peer ? state.quote?.[S.peer[0]] : null;
     return {
       short: tile(`${S.short} 공매도 비율`, a ? pctPlain(a.ratio) : '–', a && b ? `<span class="${cls(a.ratio - b.ratio)}">${arrow(a.ratio - b.ratio)} ${pp(a.ratio - b.ratio, 1)}</span> <span class="flat">평균 ${pctPlain(sh.avgRatio)}</span>` : '', 'sprice:c-sshort'),
-      inst: tile('기관 보유 비율', H ? pctPlain(H.ownershipPct) : '–', H ? `<span class="flat">늘림 ${nf(0).format(H.increased?.holders || 0)} · 줄임 ${nf(0).format(H.decreased?.holders || 0)}곳</span>` : '', 'sprice:c-sholders'),
+      inst: tile('기관 보유 비율', H ? pctPlain(H.ownershipPct) : '–', H?.increased ? `<span class="flat">늘림 ${nf(0).format(H.increased.holders || 0)} · 줄임 ${nf(0).format(H.decreased?.holders || 0)}곳</span>` : H?.instTrans != null ? `<span class="${cls(H.instTrans)}">${pct(H.instTrans, 1)}</span> <span class="flat">최근 3개월</span>` : '', 'sprice:c-sholders'),
       next: tile('다음 실적 발표', N?.date ? `D-${Math.max(0, dday(N.date))}` : '–', N?.date ? `<span class="flat">${md(isoToTs(N.date))}${N.estimated ? ' (예상)' : ''}</span>` : '', 'searn:c-searnings'),
       peer: !S.peer ? tile('오늘 등락', q ? `<span class="${cls(q.pct)}">${pct(q.pct, 1)}</span>` : '–', `<span class="flat">${price(q?.price)}</span>`, 'sprice:c-spricechart') : tile(`경쟁사 ${S.peer[1]}`, pr?.price != null ? price(pr.price) : '–', pr ? `<span class="${cls(pr.pct)}">${arrow(pr.pct)} ${pct(pr.pct, 1)}</span> <span class="flat">vs ${sym} ${q ? pct(q.pct, 1) : '–'}</span>` : '', 'sprice:c-spricechart'),
     };
@@ -9136,6 +9187,7 @@ ${what.join(' · ')}
       const fresh8k = k8 && Date.now() - Date.parse(k8.d) < 3 * 86400000;
       if (off || fresh8k) add('neu', 'snews:c-snews', `${fresh8k ? `<b>8-K 공시</b>(${md(isoToTs(k8.d))})${off ? ' · ' : ''}` : ''}${off ? `최신 발표: ${esc(ttl(off).length > 48 ? off.title.slice(0, 47) + '…' : off.title)}` : ''}`, fresh8k ? '신규 8-K 공시' : null, 1);
     }
+    const UP = updSummary(sym); if (UP) add(...UP);
     const NE = E?.next;
     if (NE?.date) add('neu', 'searn:c-searnings', `다음 실적 발표 <b>${krDate(NE.date)}</b>${NE.estimated ? '(예상)' : ''} · D-${Math.max(0, dday(NE.date))} · 예상 EPS ${NE.consensus != null ? '$' + NE.consensus.toFixed(2) : '–'}`, null, 0);
     const q = pq(sym);
@@ -9500,7 +9552,7 @@ ${what.join(' · ')}
     }
     const jobs = [() => renderSPriceCard(sym), () => renderKit(sym), () => renderGlance(sym), () => renderSKpis(sym), () => renderSSummary(sym), () => renderSPriceChart(sym),
       () => renderShort(shortOf(sym), 'sshort', S.short), () => renderHolders(sym, 'sholders'), () => renderAnalyst(sym), () => renderInsider(sym), () => renderOptions(sym), () => renderEarnDay(sym), () => renderSEarnings(sym),
-      () => renderNewsSummary(sym), () => renderNews(sym), updateNewsBadge];
+      () => renderUpdates(sym), () => renderNewsSummary(sym), () => renderNews(sym), updateNewsBadge];
     for (const j of jobs) { try { j(); } catch (e) { console.error(e); } }
   }
 
@@ -9865,7 +9917,7 @@ ${what.join(' · ')}
     if (v === 'sprice' && isKR(state.stock)) { renderSPriceChart(); renderKrDeal(state.stock); renderKrAnalyst(state.stock); }
     else if (v === 'sprice') { renderSPriceChart(); renderShort(shortOf(state.stock), 'sshort', STOCK_INFO[state.stock].short); renderHolders(state.stock, 'sholders'); renderAnalyst(); renderInsider(); renderOptions(); }
     if (v === 'crcl') { renderHolders('CRCL', 'holders'); renderAnalyst('CRCL'); renderInsider('CRCL'); renderOptions('CRCL'); }
-    if (v === 'news' || v === 'snews') { markNewsSeen(); renderNewsSummary(); renderNews(); renderKwNews(); } else updateNewsBadge();
+    if (v === 'news' || v === 'snews') { markNewsSeen(); renderUpdates(); renderNewsSummary(); renderNews(); renderKwNews(); } else updateNewsBadge();
     updateFireChip();
     if (v !== 'fire') markUse(v);
     if (target) {

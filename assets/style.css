@@ -2613,3 +2613,9 @@ canvas[data-cz] { touch-action: pan-y; }
 .ct-hover.on { color: var(--ink-2); background: color-mix(in srgb, var(--c-blue) 12%, transparent); }
 .ct-hover.on .cth-d { color: var(--c-blue); }
 @media (min-width: 720px) { .ct-hover { min-height: 0; } }
+/* 📌 실적 발표 뒤 큰 소식 */
+.upd-l { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; }
+.upd-l li { display: grid; grid-template-columns: 44px 1fr; gap: 8px; font-size: 13.5px; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
+.upd-l b { font: 600 12px/1.75 var(--mono); color: var(--muted); }
+.upd-l .warn b { color: var(--warn, #c2410c); }
+.upd-l a { color: var(--accent); white-space: nowrap; }

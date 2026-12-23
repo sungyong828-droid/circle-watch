@@ -133,10 +133,10 @@
       "done": true
     },
     {
-      "date": "예정",
-      "title": "두바이에서 조종사 탑승 운항 비행 시험",
-      "note": "Joby: 2026년 안",
-      "done": false
+      "date": "2026-12-14",
+      "title": "두바이 공항↔마리나 버티포트 첫 비행(조종사만 탑승)",
+      "url": "https://www.jobyaviation.com/news/joby-brings-dubais-air-taxi-network-to-life-with-first-flights-between-dubai-international-airport-and-marina-vertiports",
+      "done": true
     },
     {
       "date": "예정",

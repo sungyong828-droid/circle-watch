@@ -110,13 +110,16 @@ with open(os.path.join(ROOT, 'worker', 'site-headers.js'), 'w', encoding='utf-8'
 # 화면 파일 줄이기(esbuild minify): 주석·공백·긴 변수 이름을 줄여 첫 로딩을 가볍게. esbuild가 없으면 건너뛴다(원본 그대로 배포)
 def _esbuild():
     import glob
-    c = glob.glob(os.path.join(os.environ.get('LOCALAPPDATA', ''), 'npm-cache', '_npx', '*', 'node_modules', 'esbuild', 'bin', 'esbuild'))
+    c = [f for base in (os.path.join(os.environ.get('LOCALAPPDATA', ''), 'npm-cache'), os.path.expanduser('~/.npm'))
+         for f in glob.glob(os.path.join(base, '_npx', '*', 'node_modules', 'esbuild', 'bin', 'esbuild'))]
     return max(c, key=os.path.getmtime) if c else None
 _esb = _esbuild()
 _min = [os.path.join(DIST, 'assets', f) for f in sorted(os.listdir(os.path.join(DIST, 'assets'))) if f.endswith(('.js', '.css'))]
 if _esb and _min:
     _before = sum(os.path.getsize(f) for f in _min)
-    r = subprocess.run(['node', _esb, *_min, '--minify', '--charset=utf8', '--log-level=warning', '--allow-overwrite', '--outdir=' + os.path.join(DIST, 'assets')], capture_output=True, text=True, encoding='utf-8')
+    # 리눅스(GitHub·클라우드)에서는 이 파일이 실행 파일 자체라 node 없이 바로 돌린다
+    _run = [_esb] if open(_esb, 'rb').read(4) == b'\x7fELF' else ['node', _esb]
+    r = subprocess.run([*_run, *_min, '--minify', '--charset=utf8', '--log-level=warning', '--allow-overwrite', '--outdir=' + os.path.join(DIST, 'assets')], capture_output=True, text=True, encoding='utf-8')
     if r.returncode != 0:
         sys.exit('minify 실패: ' + (r.stderr or r.stdout)[:2000])
     print(f'minify: {_before // 1024} KB → {sum(os.path.getsize(f) for f in _min) // 1024} KB')
