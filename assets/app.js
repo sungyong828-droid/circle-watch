@@ -548,14 +548,14 @@
   };
   EASY.holders = EASY.sholders = "블랙록·뱅가드 같은 큰 기관(펀드)들이 이 주식을 얼마나 들고 있는지예요. 기관이 늘리면 큰손이 사 모으는 중이라는 뜻이고, '평단≈'은 기관들이 대략 얼마에 샀는지 추정한 값이에요.";
   // easy: 처음 보는 사람용 '💡 설명' — 제목 바로 옆 칩을 누르면 머리 아래에 펼쳐진다(자동 새로고침으로 다시 그려도 펼친 상태 유지)
-  function card(id, { title, sub, info, easy, body, share }) {
+  function card(id, { title, sub, info, easy, body, share, close }) {
     const el = document.getElementById('c-' + id);
     const open = state.openInfo.has(id);
     const ez = easy ?? EASY[id], ezOpen = state.openMore.has('easy:' + id);
     const html = `
       <div class="card-h">
         <div class="card-hl"><div class="card-tt"><h3>${title}</h3>${ez ? `<button type="button" class="easy-btn" data-easy="${id}" aria-expanded="${ezOpen}" aria-controls="easy-${id}"><span aria-hidden="true">💡</span>${EN ? 'What’s this?' : '설명'}</button>` : ''}</div>${sub ? `<p class="sub">${sub}</p>` : ''}</div>
-        ${info ? `<button class="info-btn" type="button" data-info="${id}" aria-expanded="${open}" aria-controls="info-${id}" aria-label="${esc(title)} 설명">i</button>` : ''}
+        ${info ? `<button class="info-btn" type="button" data-info="${id}" aria-expanded="${open}" aria-controls="info-${id}" aria-label="${esc(title)} 설명">i</button>` : ''}${close || ''}
       </div>
       ${ez ? `<div class="easy-panel" id="easy-${id}" ${ezOpen ? '' : 'hidden'}>${ez}</div>` : ''}
       ${info ? `<div class="info" id="info-${id}" ${open ? '' : 'hidden'}>${info}</div>` : ''}
@@ -4501,10 +4501,14 @@
     if (manIn(taxCfg.amt) > 0 && Y === new Date().getFullYear()) out.tax = taxCalc();
     return out;
   }
+  // ×로 닫으면 그해 결산은 다시 안 띄운다(다음 해 결산은 새로 보임). '홈 화면 편집'에서 되돌릴 수 있다
+  let recapShut = false; // ?recap=1 미리 보기에서 닫은 경우까지 이번 화면에서는 계속 닫아 둔다
+  const recapClosed = () => recapShut || (!RECAP_FORCE && loadPref('recapClosed', '') === String(recapYear()));
+  function setRecapClosed(on) { recapShut = on; savePref('recapClosed', on ? String(recapYear()) : ''); renderRecap(); }
   function renderRecap() {
     const el = document.getElementById('c-recap');
     if (!el) return;
-    if (!recapOpen()) { el.hidden = true; return; }
+    if (!recapOpen() || recapClosed()) { el.hidden = true; return; }
     const D = recapData(), nm = (t) => (krTk(t) ? fireName(t) : t), R = D.R;
     const tiles = [
       R && `<div class="rc-hero"><span>${EN ? `${D.Y} return (my stocks)` : `${D.Y}년 내 종목 수익률`}</span><b class="${cls(R.my)}">${pct(R.my, 1)}</b><small>S&P500 ${pct(R.sp, 1)} · ${EN ? 'KOSPI' : '코스피'} ${pct(R.ks, 1)}</small></div>`,
@@ -4518,7 +4522,7 @@
     if (!tiles.length) return;
     card('recap', {
       title: EN ? `🎁 My ${D.Y} in review` : `🎁 ${D.Y}년 내 투자 결산`, sub: EN ? 'Your year on one page' : '올 한 해를 한 장으로',
-      share: 'recap',
+      share: 'recap', close: `<button type="button" class="sc-x" data-recapclose="1" aria-label="${EN ? 'Dismiss' : '닫기'}">×</button>`,
       body: `<div class="rc-grid">${tiles.join('')}</div><p class="note">${EN ? 'Return assumes your current holdings over the year (price only). Dividends from the Dividends tab, tax from the Tax tab.' : '수익률은 지금 보유 종목·수량을 1년 내내 들고 있었다고 본 가격 수익률이에요. 배당은 배당금 탭, 절세·양도세는 세금 탭에 넣은 값이에요.'}</p>`,
     });
   }
@@ -5669,6 +5673,7 @@
         <label class="he-sw"><input type="checkbox" data-heon="${k}" ${on ? 'checked' : ''}><span>${on ? (EN ? 'Shown' : '보이기') : (EN ? 'Hidden' : '숨김')}</span></label>
         <button type="button" class="ws-btn" data-hemove="${k}:-1" aria-label="${EN ? 'Move up' : '위로'}" ${i === 0 ? 'disabled' : ''}>▲</button><button type="button" class="ws-btn" data-hemove="${k}:1" aria-label="${EN ? 'Move down' : '아래로'}" ${i === L.order.length - 1 ? 'disabled' : ''}>▼</button></li>`; }).join('')}</ul>
       <button type="button" class="btn-ghost he-reset" data-hereset="1">↺ ${EN ? 'Reset to default' : '처음 상태로'}</button>
+      ${recapOpen() && recapClosed() ? `<button type="button" class="btn-ghost he-reset" data-recapshow="1">🎁 ${EN ? `Show my ${recapYear()} review again` : `${recapYear()}년 결산 다시 보기`}</button>` : ''}
     </div>`;
     keep();
   }
@@ -10426,6 +10431,8 @@ ${what.join(' · ')}
     const hem = ev.target.closest('[data-hemove]');
     if (hem) { const [k, d] = hem.dataset.hemove.split(':'), L = homeLayout(), i = L.order.indexOf(k), j = i + +d; if (j >= 0 && j < L.order.length) { [L.order[i], L.order[j]] = [L.order[j], L.order[i]]; saveHomeLayout(L); focusMove(`#he-sheet [data-hemove="${k}:${d}"]`, `#he-sheet [data-hemove="${k}:${-d}"]`); } return; }
     if (ev.target.closest('[data-hereset]')) { saveHomeLayout({}); return; }
+    if (ev.target.closest('[data-recapclose]')) { setRecapClosed(true); toast(EN ? 'Closed. Bring it back from “Customize Home”.' : '닫았어요. ‘홈 화면 편집’에서 다시 볼 수 있어요.', false, 4000); return; }
+    if (ev.target.closest('[data-recapshow]')) { setRecapClosed(false); paintHomeEdit(); toast(EN ? 'Your review is back on Home.' : '결산을 홈에 다시 띄웠어요.'); return; }
     if (ev.target.closest('[data-weekclose]')) { savePref('weekClosed', weekKey()); document.getElementById('c-week').hidden = true; return; }
     const tg = ev.target.closest('[data-tgt]');
     if (tg) { openTgt(tg.dataset.tgt); return; }
