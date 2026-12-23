@@ -10,7 +10,7 @@ import path from 'node:path';
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
 const BASE = (args[0] && !args[0].startsWith('--') ? args[0] : 'https://test.my-fire-portfolio.pages.dev').replace(/\/$/, '');
-const STOCKS = opt('stocks', 'CRCL,JOBY,SPCX,TEM').split(','), WIDTHS = opt('widths', '360,390,1280').split(',').map(Number), LANGS = opt('langs', 'ko,en').split(','), SHOTS = opt('shots', '');
+const STOCKS = opt('stocks', 'CRCL,JOBY,SPCX,TEM').split(','), WIDTHS = opt('widths', '1280,390,360').split(',').map(Number), LANGS = opt('langs', 'ko,en').split(','), SHOTS = opt('shots', '');
 const CHROME = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find((p) => p && existsSync(p));
 if (!CHROME) { console.error('크롬을 찾지 못했어요. CHROME_PATH 를 정해 주세요.'); process.exit(2); }
 const WRAP = readFileSync(new URL('./wrapcheck.js', import.meta.url), 'utf8');
