@@ -1660,7 +1660,7 @@ export async function handleChart(url, cache, cors, ctx) {
   const mkt = MARKET_CHART.includes(sym);
   if (!(mkt || CHART_SYMBOLS.includes(sym) || symOk(sym)) || !CHART_RANGES[range]) return json({ error: 'bad request' }, cors, 400);
   if (!mkt && !(await knownSym(sym, cache, url.origin))) return unknownSym(cors);
-  return swr(cache, ctx, `${url.origin}/chart?s=${encodeURIComponent(sym)}&r=${range}&v=ohlc4`, {
+  return swr(cache, ctx, `${url.origin}/chart?s=${encodeURIComponent(sym)}&r=${range}&v=ohlc5`, {
     freshSec: range === '1d' ? 60 : 900, keepSec: 86400, cors,
     build: async () => {
       const get = async (interval, rng) => {
@@ -1669,6 +1669,9 @@ export async function handleChart(url, cache, cors, ctx) {
         const j = (await r.json()).chart.result[0];
         const Q = j.indicators?.quote?.[0] || {}, ts = j.timestamp || [];
         const r2 = (v) => (v == null ? null : Math.round(v * 10000) / 10000);
+        // 장 마감 뒤 한동안 Yahoo가 그날 일봉의 종가만 비워 보낸다 → 같은 날의 정규장 마지막 가격으로 채운다(안 그러면 차트가 하루 전에서 끝난다)
+        const n = ts.length - 1, M = j.meta || {}, dayAt = (t) => Math.floor((t + (M.gmtoffset || 0)) / 86400);
+        if (n >= 0 && !/[mh]$/.test(interval) && Q.close && Q.close[n] == null && M.regularMarketPrice != null && M.regularMarketTime && dayAt(ts[n]) === dayAt(M.regularMarketTime)) Q.close[n] = M.regularMarketPrice;
         // [시각(ms), 종가, 시가, 고가, 저가, 거래량]
         return { m: j.meta || {}, iv: interval, points: ts.map((t, i) => [t * 1000, r2(Q.close?.[i]), r2(Q.open?.[i]), r2(Q.high?.[i]), r2(Q.low?.[i]), Q.volume?.[i] ?? null]).filter((p) => p[1] != null) };
       };

@@ -1849,6 +1849,15 @@
   const price = (v) => (v == null || !isFinite(v) ? '–' : '$' + nf(2).format(v));
   const HM_FMT = new Intl.DateTimeFormat(LOC, { hour: '2-digit', minute: '2-digit', hour12: false });
   const hm = (ms) => HM_FMT.format(new Date(ms));
+  // 미국 시세의 기준 시각: Nasdaq은 'Dec 22, 2026 4:00 PM ET' 글자로, 예비 시세(Yahoo)는 '2026-12-23T12:07:37.000Z'로 준다 → 같은 모양으로 맞춘다
+  const ET_STAMP = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  function etStamp(s) {
+    const x = String(s || '');
+    if (!/^\d{4}-\d\d-\d\dT/.test(x) || isNaN(Date.parse(x))) return x;
+    if (/\+09:?00$/.test(x)) return hm(Date.parse(x)) + (EN ? ' KST' : ''); // 한국 종목
+    const p = Object.fromEntries(ET_STAMP.formatToParts(new Date(x)).map((o) => [o.type, o.value]));
+    return `${p.month} ${p.day}, ${p.year} ${p.hour}:${p.minute} ${p.dayPeriod} ET`;
+  }
   const mdLocal = (ms) => { const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()}`; };
   const ymLocal = (ms) => { const d = new Date(ms); return `${String(d.getFullYear()).slice(2)}.${d.getMonth() + 1}`; }; // 전체 기간 가로축: 25.6
   const setHtml = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
@@ -4971,7 +4980,7 @@
         </div>
         ${est ? `<div class="fire-est"><span class="tone px"><span class="live-dot"></span>24시간 추정</span>
           <div>바이낸스 CRCL <b>$${est.crcl.toFixed(2)}</b> (<span class="${cls(est.move)}">${pct(est.move, 2)}</span>, 정규장 종가 대비)${est.prices.CRCA ? ` → CRCA 추정 <b>$${est.prices.CRCA.toFixed(2)}</b>` : ''} · 달성률 <b>${estC ? (Math.max(0, estC.progress) * 100).toFixed(1) + '%' : '–'}</b></div></div>` : ''}
-        <p class="note">시세 ${esc(c.q?.time || '')} · 환율 ${esc(state.quote.fx.source || '')} ${state.quote.fx.time ? hm(Date.parse(state.quote.fx.time)) : ''} 기준${F.buyFx ? '' : ' · 손익은 현재 환율로 환산'}${c.tax > 0 ? ` · 예상 양도세 ${wonFull(c.tax)}` : ''}</p>`,
+        <p class="note">시세 ${esc(etStamp(c.q?.time))} · 환율 ${esc(state.quote.fx.source || '')} ${state.quote.fx.time ? hm(Date.parse(state.quote.fx.time)) : ''} 기준${F.buyFx ? '' : ' · 손익은 현재 환율로 환산'}${c.tax > 0 ? ` · 예상 양도세 ${wonFull(c.tax)}` : ''}</p>`,
     });
     // 슬라이더를 끄는 중이면 시뮬레이터는 다시 그리지 않는다
     if (document.activeElement?.id !== 'sim-range') renderFireSim(c);
@@ -7123,7 +7132,7 @@ ${what.join(' · ')}
     }
     setHtml('spx-via', `<span class="live-dot"></span>${esc(mktStatus(q.status))} · ${isLive(sym) ? '실시간 체결' : '15초마다 갱신'}`);
     setHtml('spx-time', isKR(sym) ? esc((q.time ? new Date(q.time).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }) + (EN ? ' KST' : ' 기준') : '') + (q.after?.price && q.status !== 'KR_OPEN' ? ` · ${EN ? 'after-hours' : '시간외'} ${wonPx(q.after.price)}` : ''))
-      : esc(String(q.time || '').replace(/^.*?(\d{1,2}:\d{2} [AP]M ET)$/, '$1')));
+      : esc(etStamp(q.time).replace(/^.*?(\d{1,2}:\d{2} [AP]M ET)$/, '$1')));
     const S = STOCK_INFO[sym], pr = S.peer ? state.quote?.[S.peer[0]] : null;
     if (pr) setHtml('spx-peer', `$${pr.price?.toFixed(2)} <span class="${cls(pr.pct)}">${pct(pr.pct, 1)}</span>`);
     const IP = ipoOf(sym);

@@ -11,7 +11,7 @@
   img { width: 72px; height: 72px; border-radius: 18px; }
   h1 { font-size: 20px; margin: 18px 0 8px; }
   p { color: #8b95a5; font-size: 14px; line-height: 1.6; margin: 0 0 20px; word-break: keep-all; }
-  button { font: inherit; font-weight: 700; color: #0d1015; background: #f2994a; border: 0; border-radius: 12px; padding: 12px 22px; }
+  .again { display: inline-block; font-weight: 700; color: #0d1015; background: #f2994a; text-decoration: none; border-radius: 12px; padding: 12px 22px; }
 </style>
 </head>
 <body>
@@ -19,7 +19,8 @@
     <img src="/assets/app-icon.png" alt="">
     <h1>인터넷에 연결되어 있지 않아요</h1>
     <p>연결되면 실시간 주가와 실적을 다시 불러와요.<br>You're offline — reconnect to load live data.</p>
-    <button type="button" onclick="location.reload()">다시 시도</button>
+    <!-- 보안 설정(CSP)이 화면 안 스크립트를 막아서 버튼 대신 '지금 주소 다시 열기' 링크로 만든다 -->
+    <a class="again" href="" role="button">다시 시도</a>
   </main>
 </body>
 </html>
