@@ -862,7 +862,8 @@
     el.innerHTML = `<b class="cth-d">${on ? '' : (EN ? 'Latest · ' : '최근 · ')}${dt}</b>`
       + `<span>${EN ? 'Open' : '시가'} ${f(k.o)}</span><span>${EN ? 'High' : '고가'} ${f(k.h)}</span><span>${EN ? 'Low' : '저가'} ${f(k.l)}</span>`
       + `<span>${EN ? 'Close' : '종가'} <b>${f(k.c)}</b>${chg != null && isFinite(chg) ? ` <em class="${chg >= 0 ? 'up' : 'down'}">${sgnPct(chg)}</em>` : ''}</span>`
-      + (k.v ? `<span>${EN ? 'Vol' : '거래량'} ${unit(k.v)}</span>` : '');
+      + (k.v ? `<span>${EN ? 'Vol' : '거래량'} ${unit(k.v)}</span>` : '')
+      + ((e) => { if (!on || !e) return ''; const m = earnMove(c.$sym, e); return `<span class="cth-e"><i class="cte-e">E</i>${EN ? 'Earnings day' : '실적 발표일'}${m != null ? ` · ${EN ? 'day before → day after' : '전날 → 다음 날'} <em class="${m >= 0 ? 'up' : 'down'}">${sgnPct(m)}</em>` : ''}</span>`; })(c.$sym ? earnIdx(V, c.$sym)[i] : null);
   }
   // 가로선(바닥·천장 가격대, 내 평단, 목표가) 오른쪽 끝 가격축 위에 작은 가격표 — 선이 몇 달러인지 바로 보이게
   // 데이터셋의 tag(글자)·borderColor로 그린다. 가격표끼리 겹치면 위아래로 조금씩 밀어 낸다
@@ -910,6 +911,68 @@
     },
   };
 
+  // ---------------------------------------------------------------- 🅴 실적 발표일 표시: 차트 아래쪽 동그란 E + 차트 밑 '실적 때 주가' 한 줄
+  // 등락 = 발표 전 마지막 종가 → 발표 다음 거래일 종가. 장 시작 전에 내든 마감 뒤에 내든 발표에 대한 반응이 모두 들어간다(1년 일봉으로 계산)
+  function earnDates(sym) {
+    if (!sym) return [];
+    if (isKR(sym)) return state.bign?.[sym]?.earn || [];
+    const E = earnOf(sym);
+    const D = [...new Set([...(E?.surprises || []).map((x) => x.reported), ...(E?.quarters || []).map((x) => x.reportedOn)].filter(Boolean))].sort();
+    return D.filter((d, i) => !i || Date.parse(d) - Date.parse(D[i - 1]) > 20 * 864e5); // 두 자료의 날짜가 며칠 다르면 먼저 것 하나만
+  }
+  function earnMove(sym, d) {
+    const V = TD[sym]?.V;
+    if (!V?.length) return null;
+    const day = (k) => new Date(k.t).toISOString().slice(0, 10), j = V.findIndex((k) => day(k) >= d), n = V.findIndex((k) => day(k) > d);
+    if (j < 1 || Date.parse(d) - V[j - 1].t > 10 * 864e5) return null;
+    // 발표 다음 거래일이 아직 안 끝났으면 숫자를 내지 않는다(장중 값이 확정 값처럼 보이지 않게)
+    if (n < 0 || (n === V.length - 1 && Date.now() - V[n].t < 7 * 3600e3)) return null;
+    return V[n].c / V[j - 1].c - 1;
+  }
+  // 캔들마다 실적 발표일이 들어 있는지(주봉·월봉도) → { 캔들 번호: 날짜 }
+  function earnIdx(V, sym) {
+    const out = {};
+    if (!V?.length || V.length < 2) return out;
+    const iv = (V.at(-1).t - V[0].t) / (V.length - 1);
+    if (iv < 3600e3) return out; // 하루 차트에는 발표 시각을 알 수 없어 표시하지 않는다
+    for (const d of earnDates(sym)) {
+      const T = Date.parse(d + (isKR(sym) ? 'T03:00:00Z' : 'T17:00:00Z'));
+      if (T < V[0].t || T >= V.at(-1).t + Math.max(iv, 864e5)) continue;
+      let i = V.length - 1; while (i > 0 && V[i].t > T) i--;
+      out[i] = d;
+    }
+    return out;
+  }
+  const earnTagPlugin = {
+    id: 'earnTags',
+    afterDatasetsDraw(ch) {
+      const A = ch.chartArea, x = ch.scales.x; if (!A || !x || !ch.$sym) return;
+      const M = Object.entries(earnIdx(ch.$V, ch.$sym)); if (!M.length) return;
+      const { ctx } = ch, R = 7, y = A.bottom - R - 2;
+      ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (const [i, d] of M) {
+        const px = Math.min(Math.max(x.getPixelForValue(+i), A.left + R), A.right - R), m = earnMove(ch.$sym, d);
+        ctx.strokeStyle = C.muted; ctx.globalAlpha = 0.45; ctx.lineWidth = 1; ctx.setLineDash([2, 4]);
+        ctx.beginPath(); ctx.moveTo(px, A.top); ctx.lineTo(px, y - R); ctx.stroke(); ctx.setLineDash([]);
+        ctx.globalAlpha = 1; ctx.fillStyle = m == null ? '#6b7684' : m >= 0 ? C.up : C.down;
+        ctx.beginPath(); ctx.arc(px, y, R, 0, Math.PI * 2); ctx.fill();
+        ctx.font = `700 9.5px ${Chart.defaults.font.family}`; ctx.fillStyle = '#ffffff'; ctx.fillText('E', px, y + 0.5);
+      }
+      ctx.restore();
+    },
+  };
+  function paintEarnRow(id, sym) {
+    const el = document.getElementById('cte-' + id);
+    if (!el) return;
+    const D = earnDates(sym).slice(-4).reverse(), L = D.map((d) => [d, earnMove(sym, d)]).filter(([, m]) => m != null);
+    const h = L.length ? `<b><i class="cte-e">E</i>${EN ? 'Move on earnings' : '실적 때 주가'}</b>${L.map(([d, m]) => `<span>${md(isoToTs(d))} <em class="${m >= 0 ? 'up' : 'down'}">${sgnPct(m)}</em></span>`).join('')}<small>${EN ? 'close before → close the day after' : '발표 전날 → 다음 날 종가'}</small>` : '';
+    if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; }
+  }
+  // 실적 날짜나 1년 일봉이 늦게 도착했을 때 — 차트를 새로 만들지 않고 표시만 다시 그린다
+  function paintEarnMarks(sym) {
+    for (const id of ['pricechart', 'spricechart']) { const c = charts[id]; if (c?.$sym === sym) { paintEarnRow(id, sym); c.draw(); } }
+  }
+
   // ---------------------------------------------------------------- 추세 한눈에(1개월·3개월·1년 + 이동평균 배열) · 🔔 추세 신호(내 종목만)
   // 1년치 일봉 하나(/api/chart r=3m — 서버가 1년 일봉을 보냄)로 계산한다. 15분 동안 다시 받지 않음, 실패하면 5분 쉼
   const TD = {}, TDP = {}, TDF = {};
@@ -941,7 +1004,7 @@
     const el = document.getElementById('tsum-' + id);
     if (!el) return;
     const D = TD[sym];
-    if (!D || Date.now() - D.at > 15 * 60e3) tdLoad(sym).then((x) => { if (x && x.at > (D?.at || 0)) paintTsum(id, sym); });
+    if (!D || Date.now() - D.at > 15 * 60e3) tdLoad(sym).then((x) => { if (x && x.at > (D?.at || 0)) { paintTsum(id, sym); paintEarnMarks(sym); } });
     const S = trendSum(sym);
     if (!S || !(S.s || S.m || S.l)) { if (el.innerHTML) el.innerHTML = ''; return; }
     const chip = (lbl, k) => { if (!k) return ''; const [ko, en, c] = TS_TXT[k]; return `<span class="ts-c ${c}"><small>${lbl}</small>${EN ? en : ko}</span>`; };
@@ -1140,7 +1203,7 @@
     // 주요 가격대(가로 점선): 지금 가격(지난 구간을 보고 있으면 그 구간 마지막 가격) 바로 아래·위
     const LV = ind && state.chartLv ? priceLevels(V, now != null && isFinite(now) && (!Z || Z.end === full) ? now : V.at(-1).c) : null;
     if (LV) for (const [z, lbl] of [[LV.floor, EN ? 'Floor' : '바닥 가격대'], [LV.ceil, EN ? 'Ceiling' : '천장 가격대']]) if (z) ds.push({ type: 'line', label: lbl, tag: `${lbl === 'Floor' || lbl === '바닥 가격대' ? (EN ? 'Floor' : '바닥') : (EN ? 'Ceiling' : '천장')} ${fmt(z.p)}`, data: V.map(() => z.p), borderColor: LV_COL, backgroundColor: LV_COL, borderWidth: 1.2, borderDash: [2, 4], pointRadius: 0, pointHoverRadius: 0, order: 0 });
-    if (ind && sym) paintTsum(id, sym);
+    if (ind && sym) { paintTsum(id, sym); paintEarnRow(id, sym); if (isKR(sym)) loadBigNews(sym); /* 한국 종목 실적 발표일도 여기서 온다 */ }
     const hasVol = ind && state.chartVol && V.some((k) => k.v > 0);
     if (hasVol) ds.push({ type: 'bar', label: '거래량', data: V.map((k) => k.v || 0), backgroundColor: V.map((k) => (k.c >= k.o ? C.up : C.down) + '55'), yAxisID: 'vol', barPercentage: 0.72, categoryPercentage: 1, maxBarThickness: 16, grouped: false, order: 3 });
     const maxVol = hasVol ? Math.max(...V.map((k) => k.v || 0)) : 0;
@@ -1160,7 +1223,7 @@
     const tagTxt = compact ? [] : [...ds.filter((d) => d.tag).map((d) => d.tag), fmt(yHi + yPad), fmt(V.at(-1).c)];
     if (ind && !compact) { const box = document.getElementById('cv-' + id)?.closest('.chart'); if (box && !document.getElementById('cth-' + id)) box.insertAdjacentHTML('beforebegin', `<div class="ct-hover" id="cth-${id}" data-noi18n></div>`); }
     draw(id, {
-      type: 'bar', plugins: compact ? [] : [lineTagPlugin],
+      type: 'bar', plugins: compact ? [] : ind && sym ? [earnTagPlugin, lineTagPlugin] : [lineTagPlugin],
       data: { labels, datasets: ds },
       options: {
         interaction, ...(quick ? { animation: false } : {}),
@@ -1193,7 +1256,7 @@
     }, null, quick);
     // $live: 오른쪽 끝(지금)이 보일 때만 실시간 가격으로 마지막 캔들을 고친다 · $args: 확대·축소 때 같은 자료로 다시 그리기
     const nowK = V.at(-1), nowTag = !compact && ind && (!Z || Z.end === full) ? { p: nowK.c, col: nowK.c >= nowK.o ? C.up : C.down, fmt } : null;
-    const meta = (c) => { c.$now = nowTag; c.$fmt = fmt; c.$prevC = pre.at(-1)?.c; c.$hov = null; setTimeout(() => paintHover(id, c)); c.$V = V; c.$line = line; c.$live = !Z || Z.end === full; c.$cz = { key, n: full }; c.$args = { pts, opts }; };
+    const meta = (c) => { c.$sym = ind && !compact ? sym : null; c.$now = nowTag; c.$fmt = fmt; c.$prevC = pre.at(-1)?.c; c.$hov = null; setTimeout(() => { paintHover(id, c); if (charts[id] === c && c.canvas) c.draw(); /* 첫 그림 뒤에 붙는 정보(지금 가격표·E 표시)까지 바로 보이게 */ }); c.$V = V; c.$line = line; c.$live = !Z || Z.end === full; c.$cz = { key, n: full }; c.$args = { pts, opts }; };
     if (charts[id]) meta(charts[id]); else if (pendingCharts[id]) pendingCharts[id].after = meta;
     if (ind) {
       czBind(id);
@@ -1977,7 +2040,7 @@
         <div class="seg range r6" role="group" aria-label="기간 선택">${Object.entries(RANGES).map(([key, v]) => `<button type="button" data-range="${key}" aria-pressed="${key === r}">${v.label}</button>`).join('')}</div>
         ${chartTools('pricechart')}
         <div class="px-main sm"><span class="px-last" id="pc-last">${price(px.t?.last)}</span><span class="px-chg" id="pc-chg"></span></div>
-        <div class="chart tall"><canvas id="cv-pricechart" role="img" aria-label="CRCL 가격 추이"></canvas></div>
+        <div class="chart tall"><canvas id="cv-pricechart" role="img" aria-label="CRCL 가격 추이"></canvas></div><div class="ct-earn" id="cte-pricechart" data-noi18n></div>
         <p class="note">${note || '불러오는 중…'}</p>
         <div id="osc-pricechart"></div>`,
     });
@@ -2768,7 +2831,7 @@
       try {
         const j = await getJ(`${NEWS_API}/earnings?s=${s}${earnDay(s) ? '&live=1' : freshSync() ? '&fresh=1' : ''}`, 25000);
         if (j.error) throw new Error(j.error);
-        x.earn = j; x.earnErr = false;
+        x.earn = j; x.earnErr = false; paintEarnMarks(s);
       } catch (e) { x.earnErr = true; if (!x.earn) throw e; }
     },
     async etfdiv(d, L, sym = state.stock) { // ETF: 분배금(배당) 기록 — 서버 캐시
@@ -2845,7 +2908,7 @@
       try {
         const j = await getJ(`${NEWS_API}/earnings${earnDay('CRCL') ? '?live=1' : freshSync() ? '?fresh=1' : ''}`, 25000);
         if (j.error) throw new Error(j.error);
-        state.earnings = j;
+        state.earnings = j; paintEarnMarks('CRCL');
         state.earningsErr = false;
         try { renderEarnings(); } catch {}
         try { if (state.data) { renderReserve(); renderSummary(); } } catch {} // 서클 몫·이번 분기 추정은 실적이 있어야 계산된다
@@ -6596,22 +6659,42 @@ ${what.join(' · ')}
     return hm(it.t);
   };
 
-  // ---- 📌 실적 발표 뒤 큰 소식(data/updates.json — 공시·보도자료 원문에서 확인해 넣은 값, 100일 안의 것만)
+  // ---- 📌 최근 큰 소식: 직접 확인해 넣은 것(data/updates.json, 100일 안) + 새 공시에서 자동으로 고른 것(서버 /bignews — 인수·합병, 상장폐지, 큰 계약 등)
   let updP = null;
   const loadUpdates = () => (updP ? null : (updP = getJ(`data/updates.json?t=${Math.floor(Date.now() / 3600000)}`).then((j) => { state.updates = j.u || {}; }).catch(() => { state.updates = {}; })));
+  const updPaint = (sym) => { if (state.stock !== sym) return; renderUpdates(sym); if (sym === 'CRCL') { if (state.data) renderSummary(); } else renderSSummary(); };
+  state.bign = {};
+  function loadBigNews(sym) {
+    state.bign ||= {};
+    const X = state.bign[sym];
+    if (X?.loading || (X && Date.now() - X.t < (X.err ? 5 : 30) * 60000) || isEtf(sym)) return;
+    const tries = X?.again ? X.tries + 1 : 1;
+    state.bign[sym] = { ...(X || {}), t: Date.now(), loading: true, tries };
+    getJ(`${NEWS_API}/bignews?s=${encodeURIComponent(sym)}`, 45000).then((j) => {
+      if (j.error) throw new Error(j.error);
+      const Y = state.bign[sym] = { ...j, t: Date.now(), tries };
+      // 새 공시가 많거나 요약이 아직이면 조금 뒤 다시(최대 3번)
+      if (j.more && tries < 3) setTimeout(() => { if (state.bign[sym] === Y && state.stock === sym) { Y.t = 0; Y.again = true; loadBigNews(sym); } }, 15000);
+      updPaint(sym); paintEarnMarks(sym);
+    }).catch(() => { state.bign[sym] = { ...(X || {}), loading: false, err: true, t: Date.now(), tries }; });
+  }
   function updatesOf(sym) {
-    if (!state.updates) { loadUpdates()?.then(() => { renderUpdates(); if (state.stock === 'CRCL') renderSummary(); else renderSSummary(); }); return []; }
-    return (state.updates[bizKey(sym)] || []).filter((x) => Date.now() - Date.parse(x.d) < 100 * 86400000);
+    loadBigNews(sym);
+    if (!state.updates) { loadUpdates()?.then(() => updPaint(state.stock)); return []; }
+    const M = (state.updates[bizKey(sym)] || []).filter((x) => Date.now() - Date.parse(x.d) < 100 * 86400000);
+    // 직접 확인해 넣은 소식과 같은 공시이거나 사흘 안에 나온 것은 같은 일로 보고 뺀다
+    const A = (state.bign[sym]?.list || []).filter((x) => !M.some((m) => m.url.includes(x.id) || Math.abs(Date.parse(m.d) - Date.parse(x.d)) <= 3 * 86400000)).map((x) => ({ ...x, auto: 1 }));
+    return [...M, ...A].sort((x, y) => (x.d < y.d ? 1 : -1)).slice(0, 7);
   }
   function renderUpdates(sym = state.stock) {
     const id = sym === 'CRCL' ? 'upd' : 'supd', el = document.getElementById('c-' + id);
     if (!el) return;
-    const L = updatesOf(sym);
+    const L = updatesOf(sym), auto = L.some((x) => x.auto), ai = L.some((x) => x.ai);
     el.hidden = !L.length;
     if (!L.length) return;
     card(id, {
-      title: EN ? '📌 Big news since the last earnings' : '📌 실적 발표 뒤 큰 소식', sub: EN ? 'Checked against filings and announcements' : '공시·발표 원문에서 확인한 내용이에요',
-      body: `<ul class="upd-l" data-noi18n>${L.map((x) => `<li${x.warn ? ' class="warn"' : ''}><b>${md(isoToTs(x.d))}</b><span>${esc(tx(x))} <a href="${safeUrl(x.url)}" target="_blank" rel="noopener">${EN ? 'Source' : '원문'}</a></span></li>`).join('')}</ul>`,
+      title: EN ? '📌 Recent big news' : '📌 최근 큰 소식', sub: EN ? 'From filings and announcements' : '공시·발표에서 고른 주요 소식이에요',
+      body: `<ul class="upd-l" data-noi18n>${L.map((x) => `<li${x.warn ? ' class="warn"' : ''}><b>${md(isoToTs(x.d))}</b><span>${x.auto ? `<i class="upd-a">${EN ? 'Auto' : '자동'}</i>` : ''}${esc(tx(x))} <a href="${safeUrl(x.url)}" target="_blank" rel="noopener">${EN ? 'Source' : '원문'}</a></span></li>`).join('')}</ul>${auto ? `<p class="note" data-noi18n>${EN ? '“Auto” items are picked from new filings automatically. Check the source before relying on them.' : ai ? '‘자동’은 새 공시를 자동으로 골라 AI가 줄인 글이에요. 틀릴 수 있으니 중요한 건 원문으로 확인하세요.' : '‘자동’은 새 공시를 자동으로 골라 공시에 적힌 내용을 옮긴 글이에요. 자세한 건 원문으로 확인하세요.'}</p>` : ''}`,
     });
   }
   // 요약 카드 한 줄: 가장 최근 소식의 첫 문장(45일 안) — 누르면 뉴스 화면의 목록으로
@@ -7111,7 +7194,7 @@ ${what.join(' · ')}
           <div class="seg range r6" role="group" aria-label="기간 선택">${Object.entries(RANGES).map(([key, v]) => `<button type="button" data-srange="${key}" aria-pressed="${key === r}">${v.label}</button>`).join('')}</div>
           ${chartTools('spricechart')}
           <div class="px-main sm"><span class="px-last" id="spc-last">${pxS(sym, X.t?.last)}</span><span class="px-chg" id="spc-chg"></span></div>
-          <div class="chart tall"><canvas id="cv-spricechart" role="img" aria-label="${sym} 가격 추이"></canvas></div>
+          <div class="chart tall"><canvas id="cv-spricechart" role="img" aria-label="${sym} 가격 추이"></canvas></div><div class="ct-earn" id="cte-spricechart" data-noi18n></div>
           <p class="note">${note || '불러오는 중…'}</p>
           <div id="osc-spricechart"></div>`,
       });
@@ -7136,7 +7219,7 @@ ${what.join(' · ')}
         <div class="seg range jr" role="group" aria-label="기간 선택">${Object.entries(SRANGES).map(([k, v]) => `<button type="button" data-srange="${k}" aria-pressed="${k === r}">${v}</button>`).join('')}</div>
         ${chartTools('spricechart')}
         <div class="px-main sm"><span class="px-last" id="spc-last">${pxS(sym, q?.price)}</span><span class="px-chg">${chg == null ? '' : `<span class="${cls(chg)}">${arrow(chg)} ${pct(chg, 2)}</span> <span class="lbl">${SRANGES[r]} 동안</span>`}</span></div>
-        <div class="chart tall"><canvas id="cv-spricechart" role="img" aria-label="${sym} 가격 추이"></canvas></div>
+        <div class="chart tall"><canvas id="cv-spricechart" role="img" aria-label="${sym} 가격 추이"></canvas></div><div class="ct-earn" id="cte-spricechart" data-noi18n></div>
         <p class="note">${note || '불러오는 중…'}</p>
         <div id="osc-spricechart"></div>`,
     });

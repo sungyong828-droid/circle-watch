@@ -2619,3 +2619,13 @@ canvas[data-cz] { touch-action: pan-y; }
 .upd-l b { font: 600 12px/1.75 var(--mono); color: var(--muted); }
 .upd-l .warn b { color: var(--warn, #c2410c); }
 .upd-l a { color: var(--accent); white-space: nowrap; }
+.upd-a { display: inline-block; margin-right: 5px; padding: 0 5px; border-radius: 5px; font: 600 10.5px/16px var(--sans); color: var(--muted); background: color-mix(in srgb, var(--muted) 14%, transparent); vertical-align: 1px; }
+/* 차트 밑 '실적 때 주가' 한 줄 */
+.ct-earn { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 12px; margin-top: 6px; font: 600 12px var(--sans); color: var(--ink-2); }
+.ct-earn:empty { display: none; }
+.ct-earn b { font-weight: 700; color: var(--ink); }
+.ct-earn span, .ct-earn b, .ct-earn small { white-space: nowrap; }
+.ct-earn small { font-weight: 500; font-size: 11px; color: var(--muted); }
+.ct-earn em, .cth-e em { font-style: normal; font-weight: 700; }
+.ct-earn em.up { color: var(--up); } .ct-earn em.down { color: var(--down); }
+.cte-e { display: inline-grid; place-items: center; width: 15px; height: 15px; margin-right: 5px; border-radius: 50%; font: 700 9.5px/1 var(--sans); color: #fff; background: #6b7684; vertical-align: 1px; }
