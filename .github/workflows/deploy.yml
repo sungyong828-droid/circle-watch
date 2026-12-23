@@ -64,6 +64,7 @@ jobs:
           sleep 10
           timeout 280 node tools/screencheck.mjs 2>&1 | tee check.log || true
           { echo '```'; cat check.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=점검 결과::$(grep -v '^::' check.log | grep -m1 . || echo '결과 없음(시간 초과)')"
       - name: 결과 알림
         if: always()
         env:
