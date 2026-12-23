@@ -11,6 +11,10 @@
 
 <!-- 다음 실제 배포에 들어갈 변경을 여기에 적는다. 비워 두면 커밋 제목으로 채운다. -->
 
+## v2026.12.23-1 — 2026-12-23
+
+[이 버전 보기](https://147fa709.my-fire-portfolio.pages.dev) · 커밋 `c1735d4`
+
 - 최근 큰 소식을 종목 뉴스 화면과 홈 요약에 모았어요. 인수·합병, 상장폐지, 큰 계약처럼 중요한 공시가 나오면 자동으로 들어가고, 서클·스페이스X·삼성전자 등 13개 종목은 원문을 확인한 소식도 함께 보여 줘요. <!-- EN Recent big news now sits in each stock's News tab and the Home summary. Major filings such as mergers, delistings and large contracts are added automatically, and 13 stocks also show items checked against the originals. -->
 - 가격 차트에 실적 발표일을 E로 표시하고, 차트 아래에 지난 실적 때 주가가 얼마나 움직였는지 보여 줘요. <!-- EN Price charts now mark earnings days with an E, and a line below shows how the stock moved on past earnings. -->
 - 홈의 '올해 내 투자 결산'을 오른쪽 위 ×로 닫을 수 있어요. 닫으면 계속 숨겨지고, 다시 보고 싶으면 '홈 화면 편집'에서 되돌려요. <!-- EN You can now close the year-in-review card with ×. It stays hidden, and you can bring it back from “Customize Home”. -->
