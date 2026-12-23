@@ -20,6 +20,12 @@
   ],
   "SPCX": [
    {
+    "d": "2026-12-22",
+    "ko": "스타십 16번째 비행에서 1단과 2단을 모두 발사탑으로 붙잡아 회수했어요. 궤도에 다녀온 로켓 전체를 되찾은 건 처음이에요. 같은 로켓을 다시 쓰면 발사 비용을 크게 줄일 수 있어요.",
+    "en": "Starship Flight 16 caught both the booster and the ship with the launch tower, the first time a whole orbital rocket has been recovered. Reusing it could cut launch costs sharply.",
+    "url": "https://www.scientificamerican.com/article/spacex-catches-the-entire-starship-on-flight-16-sparking-a-new-era-for-spaceflight/"
+   },
+   {
     "d": "2026-12-07",
     "ko": "테슬라와의 합병 검토를 끝냈어요. 가격 등 조건에서 합의하지 못해 특별위원회를 해산했고, 독자 전략으로 간다고 밝혔어요.",
     "en": "Ended talks on a combination with Tesla after failing to agree on price and terms; SpaceX will pursue its stand-alone strategy.",
@@ -107,6 +113,14 @@
     "ko": "올해 주주에게 100조 원 규모를 돌려주는 계획의 진행 상황을 공개했어요(현금배당 30조 원 이상, 자사주 매입·소각 60조 원 이상).",
     "en": "Reported progress on its ₩100 trillion shareholder-return plan for 2026: ₩30T+ in cash dividends and ₩60T+ in buybacks and cancellations.",
     "url": "https://www.skhynix.com/ir/UI-FR-IR12_T6"
+   }
+  ],
+  "RXRX": [
+   {
+    "d": "2026-11-18",
+    "ko": "희귀 유전병(가족성 선종성 용종증) 치료 후보 'REC-4881'의 마지막 단계 임상(3상) 설계를 미국 FDA와 합의했어요. 약 200명 규모로 2027년 하반기에 시작할 계획이에요. 약이 허가된 것은 아니에요.",
+    "en": "Agreed with the FDA on the design of a Phase 3 trial of REC-4881 for a rare inherited polyp disease (FAP): about 200 adults, planned to start in the second half of 2027. This is not an approval.",
+    "url": "https://www.globenewswire.com/news-release/2026/11/18/3405436/0/en/recursion-announces-alignment-with-fda-on-registrational-phase-3-trial-design-for-rec-4881-in-familial-adenomatous-polyposis.html"
    }
   ]
  }

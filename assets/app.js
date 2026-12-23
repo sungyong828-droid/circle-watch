@@ -7276,7 +7276,7 @@ ${what.join(' · ')}
   // 휴대폰: 탭을 골랐을 때 · 넓은 화면(카드 넷이 다 보임): 카드가 화면 가까이 오면
   function wantGurus() {
     const el = document.getElementById('c-gurus');
-    if (!el || state.gurus || guruP || DEMO) return;
+    if (!el || state.gurus || guruP) return;
     if (!matchMedia('(min-width: 900px)').matches) { if (loadPref('mktab', 'market') === 'gurus') loadGurus(); return; }
     if (guruIO || !window.IntersectionObserver) { if (!guruIO) loadGurus(); return; }
     guruIO = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { guruIO.disconnect(); loadGurus(); } }, { rootMargin: '400px' });
