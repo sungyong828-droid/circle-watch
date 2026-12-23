@@ -22,7 +22,7 @@ os.makedirs(os.path.join(DIST, 'data'))
 for f in ['index.html', 'admin.html', '_headers', 'robots.txt', 'sw.js', 'manifest.webmanifest', 'offline.html']:  # sw.js: 폰 알림(푸시)만 받는 서비스 워커
     shutil.copy(os.path.join(ROOT, f), os.path.join(DIST, f))
 shutil.copytree(os.path.join(ROOT, 'assets'), os.path.join(DIST, 'assets'))
-for f in ['faa-joby.json', 'spcx-facts.json', 'tem-kpis.json', 'us-margin.json']:
+for f in ['faa-joby.json', 'spcx-facts.json', 'tem-kpis.json', 'us-margin.json', 'updates.json']:
     shutil.copy(os.path.join(ROOT, 'data', f), os.path.join(DIST, 'data', f))
 # 종목별 사업 현황(data/biz/*.json) — app.js의 BIZ_KEYS와 파일 목록이 같아야 화면에 나온다
 shutil.copytree(os.path.join(ROOT, 'data', 'biz'), os.path.join(DIST, 'data', 'biz'))
