@@ -581,12 +581,16 @@ const json = (obj, headers = {}, status = 200) =>
 const NASDAQ_HEADERS = { 'user-agent': BROWSER_UA, accept: 'application/json, text/plain, */*', origin: 'https://www.nasdaq.com', referer: 'https://www.nasdaq.com/' };
 // 2026-12 중순부터 Nasdaq이 서버에서 온 요청을 끊는다(520·시간 초과). 끊기면 10분 쉬고, 그동안은 부르는 쪽이 예비 자료(SEC·Yahoo·Finviz)를 쓴다
 const NASDAQ_REST = 'https://cache.internal/nasdaq-rest?v=1';
+// 6시간 안에 끊긴 적이 있으면: 1시간에 한 번만, 2초까지만 다시 두드려 본다(10분마다 최대 8초씩 기다리면 '퇴사까지' 시세가 그만큼 늦게 뜬다). 6시간 동안 안 끊기면 원래대로
+const NASDAQ_DOWN = 'https://cache.internal/nasdaq-down?v=1';
 const nasdaqJson = async (path) => {
   const C = globalThis.caches?.default;
   if (C && (await C.match(new Request(NASDAQ_REST)).catch(() => null))) throw new Error('nasdaq 쉬는 중');
-  const rest = () => C?.put(new Request(NASDAQ_REST), new Response('1', { headers: { 'cache-control': 'public, max-age=600' } })).catch(() => {});
+  const down = !!(C && (await C.match(new Request(NASDAQ_DOWN)).catch(() => null)));
+  const mark = (url, sec) => C?.put(new Request(url), new Response('1', { headers: { 'cache-control': `public, max-age=${sec}` } })).catch(() => {});
+  const rest = () => Promise.all([mark(NASDAQ_REST, down ? 3600 : 600), mark(NASDAQ_DOWN, 21600)]);
   let r;
-  try { r = await fetch(`https://api.nasdaq.com/api/${path}`, { headers: NASDAQ_HEADERS, signal: AbortSignal.timeout(8000) }); } catch (e) { await rest(); throw e; }
+  try { r = await fetch(`https://api.nasdaq.com/api/${path}`, { headers: NASDAQ_HEADERS, signal: AbortSignal.timeout(down ? 2000 : 8000) }); } catch (e) { await rest(); throw e; }
   if (!r.ok) { if (r.status >= 500 || r.status === 403) await rest(); throw new Error('nasdaq ' + r.status); }
   return (await r.json()).data;
 };
