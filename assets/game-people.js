@@ -1,20 +1,20 @@
 // 파이어 생존기 — 사람 그림. 새 칭호나 찾아오는 사람을 더할 때는 LOOKS/NPC에 한 줄을 넣고,
 // 없는 옷·머리·소품만 OUTFIT/HAIR/PROP에 하나씩 추가하면 된다.
-// 좌표: 발바닥이 y=0, 머리 가운데가 (0,-146). 키 약 200.
+// 좌표: 발바닥이 y=0, 머리 가운데가 (0,-146). 키 약 200. 머리는 턱(0,-110)을 기준으로 1.2배 키우고 다리는 짧게 그린다(귀여운 비율).
 import { el, g, h, mix, pa, paints, rc, st, tint, tx } from './game-svg.js';
 
 const INK = '#33204d', SH = 'rgba(38,18,58,.14)', LT = 'rgba(255,255,255,.28)';
 
 export const LOOKS = [
-  { id: 'newbie', skin: '#f0cfb3', hair: ['messy', '#2d2336'], fit: 'suit', top: '#66708c', leg: '#454d66', shoe: '#231d2c', tie: '#9b4653', base: 'tired', bags: 1, props: [] },
-  { id: 'letter', skin: '#fbd8b8', hair: ['neat', '#3a2830'], fit: 'shirt', top: '#ffffff', leg: '#3b4a78', shoe: '#2b2233', tie: '#2f6fd0', base: 'idle', props: ['letter'] },
-  { id: 'manager', skin: '#fbd8b8', hair: ['comma', '#3a2830'], fit: 'cardigan', top: '#3fa27a', leg: '#a27c55', shoe: '#5b3a28', base: 'idle', props: ['glasses', 'coffee'] },
-  { id: 'half', skin: '#f6cda6', hair: ['loose', '#4a3638'], fit: 'hoodie', top: '#f08542', leg: '#4f78ad', shoe: '#ffffff', base: 'happy', props: ['guitar', 'shadesUp'] },
-  { id: 'fire', skin: '#e6ae7e', hair: ['beach', '#4a3638'], fit: 'aloha', top: '#ee4b55', leg: '#fff0b8', shoe: '#2fa3a0', base: 'happy', props: ['shades', 'strawhat', 'coconut'] },
+  { id: 'newbie', face: 'sleepy', skin: '#f8dcc4', hair: ['messy', '#3b2f45'], fit: 'suit', top: '#66708c', leg: '#454d66', shoe: '#231d2c', tie: '#9b4653', base: 'tired', bags: 1, props: ['patch'] },
+  { id: 'letter', face: 'sly', skin: '#fbd8b8', hair: ['neat', '#4a3038'], fit: 'shirt', top: '#ffffff', leg: '#3b4a78', shoe: '#2b2233', tie: '#2f6fd0', base: 'idle', props: ['letter'] },
+  { id: 'manager', face: 'calm', skin: '#fbd8b8', hair: ['comma', '#5a3a34'], fit: 'cardigan', top: '#3fa27a', leg: '#a27c55', shoe: '#5b3a28', base: 'idle', props: ['glasses', 'coffee'] },
+  { id: 'half', face: 'wink', skin: '#f6cda6', hair: ['loose', '#6b4636'], fit: 'hoodie', top: '#f08542', leg: '#4f78ad', shoe: '#ffffff', base: 'happy', props: ['guitar', 'shadesUp'] },
+  { id: 'fire', face: 'joy', skin: '#f0bd8c', hair: ['beach', '#6b4636'], fit: 'aloha', top: '#ee4b55', leg: '#fff0b8', shoe: '#2fa3a0', base: 'happy', props: ['shades', 'strawhat', 'coconut'] },
 ];
 // 찾아오는 사람들(이번 판에서는 부장님만 나온다 — 나머지는 다음 단계의 경조사·월세용)
 export const NPC = {
-  boss: { skin: '#f3c8a2', hair: ['boss', '#9a9aa6'], fit: 'suit', top: '#54456f', leg: '#40345a', shoe: '#231d2c', tie: '#e5ad25', base: 'idle', props: [] },
+  boss: { face: 'stern', skin: '#f3c8a2', hair: ['boss', '#9a9aa6'], fit: 'suit', top: '#54456f', leg: '#40345a', shoe: '#231d2c', tie: '#e5ad25', base: 'idle', props: [] },
   friend: { skin: '#fbd8b8', hair: ['neat', '#8a4a28'], fit: 'suit', top: '#3c3f5c', leg: '#30334c', shoe: '#231d2c', tie: '#f08bb0', base: 'happy', props: ['boutonniere'] },
   mom: { skin: '#f8d2b2', hair: ['perm', '#4b3140'], fit: 'blouse', top: '#d3659a', leg: '#6a4f8c', shoe: '#4a2b3a', base: 'idle', props: [] },
   land: { skin: '#f3c8a2', hair: ['silver', '#d9d6e2'], fit: 'blouse', top: '#9a6536', leg: '#544a42', shoe: '#3a2a22', base: 'idle', props: ['keys'] },
@@ -59,26 +59,28 @@ function arm(L, side, hold, item) {
 }
 
 // ---- 머리 모양: back(얼굴 뒤) · front(얼굴 앞)
-const cap = 'M-41 -140Q-49 -194 0 -195Q49 -194 41 -140Q39 -155 33 -163';
-const shine = st('M-24 -183Q-8 -190 10 -186', 'rgba(255,255,255,.2)', 5);
+const shine = st('M-29 -174Q-16 -182 1 -181', 'rgba(255,255,255,.26)', 5);
 const HAIR = {
-  messy: (c) => ({ back: pa('M-40 -150Q-46 -186 -20 -193L-30 -206L-10 -197L-6 -213L6 -198L22 -210L21 -194Q46 -184 40 -148z', c), front: [pa(`${cap}Q30 -158 25 -160L23 -168L14 -157L8 -170L-3 -158L-9 -171L-19 -157L-24 -168L-33 -157Q-38 -152 -41 -140z`, c), pa('M-38 -178l-11 -5l9 13zM37 -176l12 -7l-8 15z', c), shine] }),
-  neat: (c) => ({ back: pa('M-41 -146Q-46 -192 0 -194Q46 -192 41 -146z', c), front: [pa(`${cap}Q26 -170 12 -171Q-8 -160 -24 -163Q-34 -160 -37 -153Q-39 -148 -41 -140z`, c), st('M12 -171Q0 -184 -14 -188', 'rgba(255,255,255,.16)', 2.4), shine] }),
-  comma: (c) => ({ back: pa('M-41 -146Q-47 -193 0 -195Q47 -193 41 -146z', c), front: [pa(`${cap}Q30 -170 20 -174Q16 -160 2 -156Q9 -164 6 -172Q-14 -170 -26 -161Q-36 -156 -41 -140z`, c), shine] }),
-  loose: (c) => ({ back: pa('M-42 -132Q-50 -194 0 -196Q50 -194 42 -132Q36 -126 34 -140h-68Q-36 -126 -42 -132z', c), front: [pa(`M-42 -134Q-50 -196 0 -196Q50 -196 42 -134Q40 -156 32 -165Q26 -156 15 -157Q20 -163 18 -169Q4 -156 -14 -157Q-9 -163 -11 -168Q-22 -160 -32 -159Q-39 -150 -42 -134z`, c), shine] }),
-  beach: (c) => ({ back: pa('M-42 -132Q-48 -188 0 -190Q48 -188 42 -132Q38 -128 36 -140h-72Q-38 -128 -42 -132z', c), front: pa('M-41 -140Q-42 -170 -30 -172H30Q42 -170 41 -140Q37 -152 32 -160Q22 -156 14 -160Q4 -154 -6 -160Q-18 -154 -30 -159Q-38 -152 -41 -140z', c) }),
+  messy: (c) => ({ back: pa('M-46 -140Q-50 -152 -47 -162Q-55 -163 -57 -171Q-50 -170 -44 -174Q-38 -187 -24 -192Q-32 -198 -31 -207Q-23 -200 -12 -198Q-13 -207 -5 -214Q-3 -204 6 -200Q12 -207 22 -206Q16 -200 19 -193Q36 -188 43 -174Q50 -176 56 -172Q53 -165 47 -162Q50 -152 46 -140Q43 -124 32 -121H-32Q-43 -124 -46 -140z', c), front: [pa('M-45 -139C-51 -178 -30 -195 0 -195C30 -195 51 -178 45 -139Q43 -149 39 -156Q35 -150 28 -151Q32 -160 27 -168Q22 -174 12 -174Q6 -178 -1 -173Q-9 -177 -16 -172Q-24 -172 -28 -165Q-31 -158 -27 -151Q-35 -150 -39 -156Q-43 -149 -45 -139z', c), shine] }),
+  neat: (c) => ({ back: pa('M-46 -142Q-51 -192 0 -195Q51 -192 46 -142Q44 -124 32 -121H-32Q-44 -124 -46 -142z', c), front: [pa('M-45 -139C-51 -178 -30 -195 0 -195C30 -195 51 -178 45 -139Q42 -152 36 -160Q22 -162 11 -172Q-4 -157 -24 -157Q-34 -157 -39 -151Q-43 -146 -45 -139z', c), pa('M8 -193Q22 -207 31 -199Q24 -198 21 -190z', c), st('M11 -172Q4 -183 -8 -188', 'rgba(255,255,255,.18)', 2.2), shine] }),
+  comma: (c) => ({ back: pa('M-46 -142Q-51 -194 0 -197Q51 -194 46 -142Q44 -124 32 -121H-32Q-44 -124 -46 -142z', c), front: [pa('M-45 -139C-51 -178 -30 -195 0 -195C30 -195 51 -178 45 -139Q43 -154 34 -163Q28 -170 19 -172Q19 -157 4 -152Q9 -159 5 -168Q-8 -157 -25 -158Q-35 -157 -40 -150Q-43 -146 -45 -139z', c), shine] }),
+  loose: (c) => ({ back: pa('M-47 -140Q-52 -195 0 -199Q52 -195 47 -140Q50 -133 45 -128Q38 -126 32 -132H-32Q-38 -126 -45 -128Q-50 -133 -47 -140z', c), front: [pa('M-45 -139C-51 -178 -30 -195 0 -195C30 -195 51 -178 45 -139Q44 -150 37 -158Q28 -151 17 -154Q23 -160 20 -167Q9 -154 -8 -155Q-3 -161 -6 -168Q-18 -154 -34 -156Q-42 -148 -45 -139z', c), pa('M-14 -194Q-22 -203 -31 -200Q-28 -194 -24 -189zM16 -194Q26 -201 33 -196Q30 -192 25 -188z', c), shine] }),
+  beach: (c) => ({ back: pa('M-47 -140Q-50 -186 0 -190Q50 -186 47 -140Q50 -133 45 -129Q38 -128 32 -134H-32Q-38 -128 -45 -129Q-50 -133 -47 -140z', c), front: pa('M-45 -139Q-48 -170 -32 -174H32Q48 -170 45 -139Q43 -150 36 -157Q26 -150 15 -155Q4 -149 -7 -155Q-19 -149 -31 -155Q-42 -148 -45 -139z', c) }),
   boss: (c) => ({ back: pa('M-43 -138Q-48 -164 -34 -172H34Q48 -164 43 -138Q38 -132 36 -146h-72Q-38 -132 -43 -138z', c), front: [pa('M-42 -140Q-46 -164 -33 -174Q-34 -158 -38 -150zM42 -140Q46 -164 33 -174Q34 -158 38 -150z', c), st('M-26 -181Q0 -190 25 -180M-23 -176Q0 -184 23 -175', c, 1.8), el(-10, -181, 9, 3.4, 'rgba(255,255,255,.4)'), pa('M-14 -127Q-7 -134 0 -130Q7 -134 14 -127Q6 -126 0 -127.5Q-6 -126 -14 -127z', '#77778a')] }),
   perm: (c) => ({ back: [[-34, -152], [34, -152], [-38, -134], [38, -134], [-30, -172], [30, -172], [-16, -184], [16, -184], [0, -188]].map(([x, y]) => el(x, y, 15, 14, c)), front: [[-27, -168], [-13, -174], [2, -175], [16, -173], [28, -167]].map(([x, y]) => [el(x, y, 11, 9, c), st(`M${x - 5} ${y - 2}q4 -5 9 -2`, 'rgba(255,255,255,.16)', 2)]) }),
-  silver: (c) => ({ back: pa('M-42 -138Q-48 -192 0 -194Q48 -192 42 -138z', c), front: [pa(`${cap}Q30 -174 10 -177Q-2 -166 -20 -167Q-34 -164 -41 -140z`, c), st('M-28 -182Q-10 -190 8 -187M-32 -174Q-14 -182 6 -180', '#ffffff', 2, { opacity: 0.6 })] }),
+  silver: (c) => ({ back: pa('M-42 -138Q-48 -192 0 -194Q48 -192 42 -138z', c), front: [pa(`M-41 -140Q-49 -194 0 -195Q49 -194 41 -140Q39 -155 33 -163Q30 -174 10 -177Q-2 -166 -20 -167Q-34 -164 -41 -140z`, c), st('M-28 -182Q-10 -190 8 -187M-32 -174Q-14 -182 6 -180', '#ffffff', 2, { opacity: 0.6 })] }),
 };
 
-// ---- 소품: slot = back(등 뒤) · chest(가슴) · front(팔보다 앞) · hand(오른손) · face(얼굴 앞) · head(머리 위)
+const WIDE = new Set(['messy', 'neat', 'comma', 'loose', 'beach']);
+
+// ---- 소품: slot = brow(이마) · back(등 뒤) · chest(가슴) · front(팔보다 앞) · hand(오른손) · face(얼굴 앞) · head(머리 위)
 const shades = (y) => [pa(`M-32 ${y}h28q1 18 -13 18q-14 0 -15 -18zM32 ${y}h-28q-1 18 13 18q14 0 15 -18z`, '#241636'), pa(`M-29 ${y + 2}h12l-9 12q-3 -4 -3 -12zM7 ${y + 2}h12l-9 12q-3 -4 -3 -12z`, 'rgba(143,216,240,.5)'), st(`M-36 ${y}h72`, '#241636', 4.4)];
 export const PROP = {
   letter: { slot: 'front', draw: (L, T) => [g({ transform: 'translate(-1 0) rotate(7 17 -84)' }, rc(3, -101, 31, 23, '#fffdf2', 2, { stroke: '#cdbf98', 'stroke-width': 1.3 }), st('M4 -100l14.5 9l14.5 -9', '#e2d8bb', 1.3), tx(18.5, -83.5, T.quit.length > 2 ? 10.5 : 14, T.quit, '#c9222c')), pa('M6 -81h22v12q-11 6 -22 0z', '#f4f7fc', { stroke: '#c9d2e4', 'stroke-width': 1.4 })] },
   boutonniere: { slot: 'chest', draw: () => [st('M-18 -84l2 8', '#3fa35c', 2), flower(-18, -88, 1.7, '#ffffff', '#ffc93c')] },
-  glasses: { slot: 'face', draw: () => [[-15.5, 15.5].map((x) => [el(x, -141, 12.8, 12.2, 'rgba(255,255,255,.22)', { stroke: INK, 'stroke-width': 2.8 }), st(`M${x - 6} -146l5 -4`, 'rgba(255,255,255,.75)', 2.2)]), st('M-3 -142q3 -3 6 0M-28 -143l-10 -2M28 -143l10 -2', INK, 2.6)] },
-  shades: { slot: 'face', draw: () => shades(-150) },
+  glasses: { slot: 'face', draw: () => [[-18, 18].map((x) => [el(x, -136, 14.2, 13.6, 'rgba(255,255,255,.06)', { stroke: '#5a3a5c', 'stroke-width': 2.6 }), st(`M${x - 9} -141l4 -4`, 'rgba(255,255,255,.85)', 2.2)]), st('M-4 -137q4 -3 8 0M-32 -138l-9 -2M32 -138l9 -2', '#5a3a5c', 2.4)] },
+  patch: { slot: 'brow', draw: () => [rc(-19, -173, 38, 14.5, '#7fcdf0', 4.5, { stroke: '#ffffff', 'stroke-width': 1.6 }), st('M-14 -169.5h15', '#d8f3fd', 2.4), [-10, 0, 10].map((x) => el(x, -163.5, 1.5, 1.5, '#5bb2da'))] },
+  shades: { slot: 'face', draw: () => [[-18, 18].map((x) => [pa(`M${x - 15} -148Q${x} -152 ${x + 15} -148Q${x + 16} -123 ${x} -123Q${x - 16} -123 ${x - 15} -148z`, 'rgba(255,138,76,.42)', { stroke: '#d8404c', 'stroke-width': 3, 'stroke-linejoin': 'round' }), st(`M${x - 9} -143l-2 7`, 'rgba(255,255,255,.9)', 2.6), st(`M${x - 4} -144l-1 3`, 'rgba(255,255,255,.9)', 2.4)]), st('M-4 -146q4 -3 8 0M-33 -146l-9 -1M33 -146l9 -1', '#d8404c', 3)] },
   shadesUp: { slot: 'head', draw: () => g({ transform: 'translate(0 -2)' }, shades(-184)) },
   strawhat: { slot: 'head', draw: () => [el(0, -172, 63, 12.5, '#d9b355'), el(0, -174, 63, 12, '#f0d27a'), pa('M-34 -176Q-35 -214 0 -214Q35 -214 34 -176Q0 -167 -34 -176z', '#f8dd8f'), pa('M10 -213Q36 -210 34 -176Q24 -173 14 -172.5Q22 -194 10 -213z', 'rgba(150,100,30,.16)'), pa('M-34.5 -187Q0 -177 34.5 -187L34 -176Q0 -166 -34 -176z', '#ee4b55'), st('M-26 -204Q0 -198 26 -204M-31 -195Q0 -188 31 -195', 'rgba(170,120,40,.28)', 1.6), st('M-56 -174Q0 -160 56 -174', 'rgba(170,120,40,.3)', 1.6)] },
   coffee: { slot: 'hand', draw: () => [g('steam', st('M34 -104q-4 -6 0 -11M42 -104q4 -6 0 -11', '#ffffff', 2.6, { opacity: 0.8 })), pa('M25 -92h26l-4 35h-18z', '#ffffff'), pa('M41 -92h10l-4 35h-7z', SH), pa('M26 -82h24l-1.5 14h-21z', '#b0703c'), el(38, -75, 4, 4, '#f6dfc0'), rc(23, -97, 30, 6.5, '#4c2f20', 3), rc(27, -100, 22, 4, '#5b3a28', 2)] },
@@ -89,29 +91,45 @@ export const PROP = {
 };
 
 // ---- 얼굴: 표정마다 눈썹·눈·입을 모두 그려 두고, 화면(CSS)이 data-mood로 하나만 보여 준다
+const EYE = '#2f1c3d', LIP = '#b04a55', Y = -136, X = 18;
+const line = (d, w = 2.8) => st(d, LIP, w);
+const grin = (w, top, bot) => [pa(`M${-w} ${top}Q0 ${top + 4} ${w} ${top}Q${w * 0.92} ${bot} 0 ${bot}Q${-w * 0.92} ${bot} ${-w} ${top}z`, '#a53a48', { stroke: '#8c2f3e', 'stroke-width': 1.3, 'stroke-linejoin': 'round' }), pa(`M${-w * 0.8} ${top + 1.4}Q0 ${top + 4.4} ${w * 0.8} ${top + 1.4}Q${w * 0.6} ${top + 5} 0 ${top + 5.4}Q${-w * 0.6} ${top + 5} ${-w * 0.8} ${top + 1.4}z`, '#ffffff'), pa(`M${-w * 0.45} ${bot - 1.6}Q0 ${bot - 6.4} ${w * 0.45} ${bot - 1.6}Q0 ${bot + 1} ${-w * 0.45} ${bot - 1.6}z`, '#ff929c')];
+// 눈: open(또렷) · half(반쯤 감음, y0=눈꺼풀 높이, tilt=처짐) · arc(웃는 눈) · tiny(당황)
+const open = (x, k = 1, look = 0) => [el(x, Y, 7.8 * k, 9.4 * k, EYE), el(x, Y + 3.6 * k, 5.6 * k, 5 * k, '#8d5a74', { opacity: 0.85 }), el(x + 2.6 + look, Y - 3.8 * k, 3.2 * k, 3.6 * k, '#ffffff'), el(x - 2.8 + look, Y + 4 * k, 1.7 * k, 1.8 * k, '#ffffff', { opacity: 0.92 })];
+const half = (x, y0, tilt = 0, look = 0) => { const s = Math.sign(x), a = y0 - tilt * s, b = y0 + tilt * s; return [pa(`M${x - 8} ${a}Q${x} ${y0 - 3.4} ${x + 8} ${b}Q${x + 8.6} -126.5 ${x} -126.5Q${x - 8.6} -126.5 ${x - 8} ${a}z`, EYE), el(x + look, -131, 5, 3.4, '#8d5a74', { opacity: 0.85 }), el(x + 2.6 + look, y0 + 3.6, 2.5, 2.3, '#ffffff'), el(x - 2.8 + look, -130, 1.3, 1.3, '#ffffff', { opacity: 0.9 }), st(`M${x - 9.5} ${a + 0.6}Q${x} ${y0 - 4} ${x + 9.5} ${b + 0.6}`, EYE, 2.6)]; };
+const arc = (x) => st(`M${x - 8.5} -132Q${x} -145 ${x + 8.5} -132`, EYE, 3.6);
+const tiny = (x) => [el(x, Y, 8.6, 9.6, '#ffffff', { stroke: EYE, 'stroke-width': 2.2 }), el(x, Y + 0.6, 3.4, 4, EYE), el(x + 1.2, Y - 1, 1.1, 1.2, '#ffffff')];
+const pair = (f, ...a) => [-X, X].map((x) => g('blink', f(x, ...a)));
+const BROW = { calm: 'M-24 -155Q-18 -158.5 -12 -156M24 -155Q18 -158.5 12 -156', up: 'M-25 -157Q-18 -162.5 -11 -159M25 -157Q18 -162.5 11 -159', sad: 'M-25 -152Q-18 -156 -12 -159M25 -152Q18 -156 12 -159', high: 'M-25 -159Q-18 -165 -11 -161M25 -159Q18 -165 11 -161' };
 const MOODS = {
-  idle: { brow: 'M-23 -157Q-15 -161.5 -8 -158M23 -157Q15 -161.5 8 -158', mouth: () => st('M-8 -124Q0 -117 8 -124', '#a8404a', 2.8) },
-  happy: { brow: 'M-23 -159Q-15 -165 -8 -161M23 -159Q15 -165 8 -161', mouth: () => [pa('M-11.5 -127Q0 -123.5 11.5 -127Q9 -112 0 -112Q-9 -112 -11.5 -127z', '#9c2f3c'), pa('M-9.5 -126Q0 -122.5 9.5 -126L8.5 -121.5Q0 -118 -8.5 -121.5z', '#ffffff'), pa('M-5 -114.5Q0 -119 5 -114.5Q0 -111.5 -5 -114.5z', '#ee7f86')] },
-  tired: { brow: 'M-23 -153Q-16 -158 -9 -160M23 -153Q16 -158 9 -160', mouth: () => st('M-7 -120Q0 -126 7 -120', '#a8404a', 2.8) },
-  worry: { brow: 'M-24 -155Q-17 -161 -9 -163M24 -155Q17 -161 9 -163', mouth: () => st('M-10 -121q3.5 -4 6.5 0t6.5 0t6.5 0', '#a8404a', 2.8) },
-  wow: { brow: 'M-24 -162Q-16 -168 -8 -163M24 -162Q16 -168 8 -163', mouth: () => [el(0, -120, 6, 7.5, '#9c2f3c'), el(0, -116.5, 4, 3, '#ee7f86')] },
+  idle: { brow: BROW.calm, eyes: () => pair(open), mouth: () => line('M-7 -121Q0 -114.5 7 -121') },
+  happy: { brow: BROW.up, eyes: () => pair(open), mouth: () => grin(9.5, -123.5, -112) },
+  tired: { brow: BROW.sad, eyes: () => pair(half, -138.5, 1.8), mouth: () => line('M-6 -117Q0 -122 6 -117') },
+  worry: { brow: BROW.sad, eyes: () => pair(tiny), mouth: () => line('M-9 -118q3 -4 6 0t6 0t6 0') },
+  wow: { brow: BROW.high, eyes: () => pair(open, 1.14), mouth: () => [el(0, -117, 5, 6.2, '#a53a48'), el(0, -114, 3.2, 2.4, '#ff929c')] },
 };
-const eye = (x, tired) => [
-  el(x, -141, 6.4, tired ? 6.8 : 8.2, '#ffffff', { opacity: 0.55 }), el(x, -141, 5.8, tired ? 6.2 : 7.8, '#2a1840'), el(x, -138.6, 4, tired ? 3 : 4.2, '#6b4a86', { opacity: 0.75 }),
-  el(x + 2, -144, 2.2, 2.6, '#ffffff'), el(x - 2.2, -137.8, 1.2, 1.3, '#ffffff', { opacity: 0.85 }), st(`M${x - 6.5} ${tired ? -145.5 : -146.5}Q${x} ${tired ? -148.5 : -151.5} ${x + 6.5} ${tired ? -145.5 : -146.5}`, '#2a1840', 2.3)];
+// 칭호마다 다른 '평소 얼굴' — 재산이 늘수록 지침 → 속웃음 → 여유 → 장난기 → 행복
+const FACES = {
+  sleepy: { tired: { eyes: () => [pair(half, -137, 2.4), pa('M-30 -129q-4 5 0 7q4 -2 0 -7z', '#7ccdf5', { stroke: '#ffffff', 'stroke-width': 1.1 })], mouth: () => [line('M-7 -118.5Q-3.5 -122.5 0 -119.5Q3.5 -116.5 7 -120')] } },
+  sly: { idle: { brow: 'M-25 -153Q-18 -156.5 -11 -154M25 -160Q18 -166 11 -162', eyes: () => pair(half, -141.5, 0, 2), mouth: () => line('M-6 -118.5Q4 -113.5 10 -122.5') } },
+  calm: { idle: { eyes: () => pair(half, -140, 0.8), mouth: () => line('M-7.5 -119.5Q-6.5 -115.5 -3.6 -115.5Q-0.3 -115.5 0 -118.6Q0.3 -115.5 3.6 -115.5Q6.5 -115.5 7.5 -119.5', 2.5) } },
+  wink: { happy: { eyes: () => [g('blink', open(-X, 1.05)), arc(X)], mouth: () => grin(11, -124, -110.5) } },
+  joy: { idle: { eyes: () => pair(arc) }, happy: { brow: BROW.high, eyes: () => [-X, X].map(arc), mouth: () => grin(12, -122, -109.5) } },
+  stern: { idle: { brow: 'M-26 -157Q-18 -158 -11 -152M26 -157Q18 -158 11 -152', eyes: () => pair(half, -140.5, -1.2), mouth: () => line('M-5 -115.5Q0 -118.5 5 -115.5') } },
+};
 
 function face(L, D) {
-  const tired = L.bags, bc = mix(L.hair[1], '#2a1840', 0.25);
+  const bc = L.hair[1] === '#d9d6e2' ? '#a9a5b8' : mix(L.hair[1], '#2a1840', 0.2), F = FACES[L.face] || {};
+  const each = (f) => Object.entries(MOODS).map(([k, m]) => g('mo mo-' + k, f({ ...m, ...F[k] })));
   return [
-    g('brows', Object.entries(MOODS).map(([k, m]) => g('mo mo-' + k, st(m.brow, bc === '#d9d6e2' ? '#a9a5b8' : bc, 3.2)))),
-    g('eyes', g('eyes-open', g('blink', eye(-15.5, tired)), g('blink', eye(15.5, tired))), g('eyes-smile', st('M-22 -139Q-15.5 -148 -9 -139M22 -139Q15.5 -148 9 -139', '#2a1840', 3.2))),
-    tired && st('M-22 -131.5Q-15.5 -127.5 -9 -131.5M22 -131.5Q15.5 -127.5 9 -131.5', '#a888a8', 2.4, { opacity: 0.85 }),
-    el(-27, -128, 8.5, 5.4, D.blush), el(27, -128, 8.5, 5.4, D.blush), st('M-1.5 -131.5q2 1.5 3.5 0', mix(L.skin, '#8a3b2a', 0.4), 2),
-    g('mouths', Object.entries(MOODS).map(([k, m]) => g('mo mo-' + k, m.mouth())), g('mo-talk', g('lips', el(0, -121, 6.2, 5.6, '#9c2f3c'), el(0, -118.5, 4, 2.2, '#ee7f86')))),
+    el(-29, -124.5, 9, 6, D.blush), el(29, -124.5, 9, 6, D.blush), L.bags && st('M-25 -122.5Q-18 -119.5 -11 -122.5M25 -122.5Q18 -119.5 11 -122.5', '#b59bbd', 2.2, { opacity: 0.75 }),
+    g('brows', each((m) => st(m.brow, bc, 3))),
+    g('eyes', g('eyes-open', each((m) => m.eyes())), g('eyes-smile', arc(-X), arc(X))),
+    g('mouths', each((m) => m.mouth()), g('mo-talk', g('lips', el(0, -118, 5.8, 5.4, '#a53a48'), el(0, -115.6, 3.8, 2.2, '#ff929c')))),
   ];
 }
 
-const HEAD = 'M-39 -150Q-39 -187 0 -187Q39 -187 39 -150Q39 -128 25 -117Q13 -109 0 -109Q-13 -109 -25 -117Q-39 -128 -39 -150z';
+const HEAD = 'M-42 -146Q-41 -188 0 -188Q41 -188 42 -146Q43 -108 0 -108Q-43 -108 -42 -146z';
 
 /**
  * 사람 한 명.  look: LOOKS[i] 또는 NPC.*,  o.words: {quit}, o.light: { color, k } 장소의 빛, o.flip: 왼쪽 보기
@@ -120,20 +138,20 @@ export function person(look, o = {}) {
   const P = paints(), T = o.words || { quit: '사표' };
   const L = { ...look, props: look.props.includes('guitar') ? [...look.props, 'strap'] : look.props };
   L.body = P.lin([[0, mix(L.top, '#ffffff', L.top === '#ffffff' ? 0 : 0.1)], [1, mix(L.top, '#1a0f2c', L.top === '#ffffff' ? 0.08 : 0.16)]]);
-  const D = { blush: P.rad([[0, '#f26d6d', 0.55], [1, '#f26d6d', 0]]), skin: P.lin([[0, mix(L.skin, '#ffffff', 0.18)], [0.7, L.skin], [1, mix(L.skin, '#b0604a', 0.2)]]) };
+  const D = { blush: P.rad([[0, '#ff7d86', 0.72], [0.55, '#ff7d86', 0.42], [1, '#ff7d86', 0]]), skin: P.lin([[0, mix(L.skin, '#ffffff', 0.18)], [0.7, L.skin], [1, mix(L.skin, '#b0604a', 0.2)]]) };
   const slot = (s) => L.props.filter((p) => PROP[p].slot === s).map((p) => g('p-' + p, PROP[p].draw(L, T)));
   const H = HAIR[L.hair[0]](L.hair[1]), held = slot('hand');
+  const fit = (k) => (WIDE.has(L.hair[0]) ? k : g({ transform: 'translate(0 -146) scale(1.09 1.03) translate(0 146)' }, k)); // 예전 폭으로 그린 머리는 새 얼굴 폭에 맞춘다
   let v = g(`person ${o.flip ? 'flip' : ''}`,
-    g('lower', legs(L)),
-    g('upper',
+    g({ transform: 'scale(1 .8)' }, g('lower', legs(L))),
+    g({ transform: 'translate(0 11)' }, g('upper',
       slot('back'),
       g('torso', pa('M-9 -118h18v14q-9 8 -18 0z', mix(L.skin, '#9c5a48', 0.22)), OUTFIT[L.fit](L), pa('M8 -108Q36 -102 29 -45Q22 -41 12 -40Q24 -76 8 -108z', SH), slot('chest')),
       arm(L, -1, false), arm(L, 1, held.length > 0, held), slot('front'),
-      g('head',
-        H.back, el(-40, -141, 6.5, 8.5, L.skin), el(40, -141, 6.5, 8.5, L.skin), st('M-42 -143q3 1 2 5M42 -143q-3 1 -2 5', mix(L.skin, '#8a3b2a', 0.3), 1.6),
-        pa(HEAD, D.skin), pa('M18 -183Q39 -178 39 -150Q39 -128 25 -117Q18 -112 10 -110Q32 -126 30 -152Q29 -172 18 -183z', 'rgba(120,50,60,.08)'),
-        face(L, D), H.front, slot('face'), slot('head')),
-      g('sweat', [['M49 -178q-9 12 0 17q9 -5 0 -17z'], ['M-51 -166q-8 11 0 15.5q8 -4.5 0 -15.5z'], ['M41 -201q-6 9 0 12.5q6 -3.5 0 -12.5z']].map(([d]) => pa(d, '#4db4f0', { stroke: '#ffffff', 'stroke-width': 1.6 })))));
+      g({ transform: 'translate(0 -110) scale(1.2) translate(0 110)' }, g('head',
+        fit(H.back), el(-43, -138, 6.5, 8, L.skin), el(43, -138, 6.5, 8, L.skin), st('M-45 -140q3 1 2 5M45 -140q-3 1 -2 5', mix(L.skin, '#c0604a', 0.35), 1.6),
+        pa(HEAD, D.skin), slot('brow'), face(L, D), fit(H.front), slot('face'), slot('head')),
+      g('sweat', ['M55 -176q-9 12 0 17q9 -5 0 -17z', 'M-54 -160q-8 11 0 15.5q8 -4.5 0 -15.5z', 'M46 -203q-6 9 0 12.5q6 -3.5 0 -12.5z'].map((d) => pa(d, '#4db4f0', { stroke: '#ffffff', 'stroke-width': 1.6 })))))));
   if (o.light?.k) v = tint(v, o.light.color, o.light.k);
   let d = P.defs();
   if (o.light?.k) d = tint(d, o.light.color, o.light.k);

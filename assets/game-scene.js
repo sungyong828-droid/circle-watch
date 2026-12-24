@@ -21,7 +21,7 @@ export function scene(o) {
 }
 /** 캐릭터만(칭호 목록·테스트용 화면) */
 export function portrait(look, o = {}) {
-  const svg = draw(h('svg', { viewBox: o.face ? '-60 -214 120 120' : '-76 -222 152 234', role: 'img', 'aria-label': o.label || '', class: 'portrait' }, person(look, { words: o.words, flip: o.flip })));
+  const svg = draw(h('svg', { viewBox: o.face ? '-67 -226 134 134' : '-79 -238 158 250', role: 'img', 'aria-label': o.label || '', class: 'portrait' }, person(look, { words: o.words, flip: o.flip })));
   setMood(svg, o.mood || look.base);
   return svg;
 }

@@ -42,7 +42,7 @@ function nightOffice() {
       // 컵라면
       g('desk-snack', pa('M246 206h22l-3.5 20h-15z', '#e2383f'), pa('M248 212h18l-.7 5h-16.6z', '#fff3d2'), el(257, 206, 11.5, 3, '#fff6e0'), st('M262 206l9 -12M265 206l9 -11', '#d9a066', 1.8), steam(256, 202))],
     front: [el(150, 314, 118, 22, pool), pa('M0 340V318Q40 306 78 340z', 'rgba(8,8,28,.5)')],
-    light: { color: '#3a4a9c', k: 0.13 }, who: { x: 150, y: 312, s: 1.1 },
+    light: { color: '#5566c4', k: 0.07 }, who: { x: 150, y: 312, s: 1.1 },
   };
 }
 
