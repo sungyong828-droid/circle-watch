@@ -106,6 +106,7 @@ async function run(width, lang, part) {
     }
     // 화면이 가려지면 멈춤
     if (part === 'pause') {
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }, s); await go(SAVE(1e8)); await sleep(500); { const n = await ev('document.getAnimations().length'); if (n) report('동작이 다름', `움직임 줄이기를 켰는데 애니메이션 ${n}개가 돌아감`, where); } await send('Emulation.setEmulatedMedia', { features: [] }, s);
     await go(SAVE(1e8)); await ev(`document.querySelectorAll('#menu button')[1].click()`); await until(`document.querySelector('.item')`, '예시 종목'); await ev(`[...document.querySelectorAll('.item')].find((x) => /AAPL/.test(x.textContent)).click()`); await until(`document.querySelector('.badge.live')`, '실시간 표시');
     { const a = await ev('__m.calls'); await sleep(11500); if ((await ev('__m.calls')) <= a) report('동작이 다름', '10초가 지나도 새 가격을 받지 않음', where); }
     await ev(`Object.defineProperty(document, 'hidden', { get: () => true, configurable: true })`); const c1 = await ev('__m.calls'); await sleep(11500); const c2 = await ev('__m.calls'); if (c1 !== c2) report('동작이 다름', '화면이 가려져도 시세를 받음', where);

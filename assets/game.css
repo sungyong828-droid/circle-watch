@@ -8,6 +8,7 @@
 .cheer .eyes-open { display: none; }
 .cheer .eyes-smile { display: inline; }
 .sweating .sweat { display: inline; }
+.scene.two .desk-snack { display: none; } /* 찾아온 사람에게 가려 조각만 보이지 않게 */
 .talking .mouths .mo { display: none; }
 .talking .mo-talk { display: inline; }
 .blink, .lips, .sway, .birds, .boat, .steam path { transform-box: fill-box; }
@@ -158,7 +159,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .btn.sellgo:active:not(:disabled) { box-shadow: 0 1px 0 #17448f; }
 .btn.go.disabled, .btn:disabled { background: #d8cfe2; color: #594a70; box-shadow: 0 4px 0 #bfb3cd; cursor: default; }
 .btn.small { min-height: 44px; font-size: 15px; padding: 6px 13px; border-radius: 13px; }
-.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+div.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
 /* 아래 칸 */
 .right-col { position: relative; z-index: 1; background: var(--cream); flex: 1; display: flex; flex-direction: column; }

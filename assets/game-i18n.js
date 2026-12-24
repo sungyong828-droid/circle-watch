@@ -30,7 +30,7 @@ const KO = {
     old: '새 가격을 받지 못했어요. 잠시 뒤 다시 눌러 주세요.', noprice: '이 종목의 가격을 받지 못했어요.', halt: '거래가 정지된 종목이에요.', nofx: '환율을 받지 못해서 미국 주식을 사고팔 수 없어요.', stalefx: '환율이 5분 넘게 바뀌지 않아서 미국 주식을 사고팔 수 없어요.',
     min: '1,000원부터 사고팔 수 있어요.', broke: '남은 현금이 없어요. 가진 주식을 팔면 다시 살 수 있어요.', cash: '가진 현금보다 많아요.', none: '이 종목은 갖고 있지 않아요.', symbol: '다룰 수 없는 종목이에요.', amount: '금액을 다시 확인해 주세요.', unknown: '지금은 거래되지 않는 종목이에요.', otc: '미국 장외시장(OTC) 종목이라 게임에서 다루지 않아요.', foreign: '게임에서 다루지 않는 시장의 종목이에요.', konex: '코넥스 종목이라 게임에서 다루지 않아요.', fail: '가격을 받지 못했어요. 10초마다 다시 받아 볼게요.',
   },
-  nextOpen: '다음에 열리는 시각: {t} ({r} 뒤)', half: '오늘은 일찍 끝나요({t})', d: '일', hh: '시간', mm: '분',
+  nextOpen: '다음에 열리는 시각: {t} ({r}\u00a0뒤)', half: '오늘은 일찍 끝나요({t})', d: '일', hh: '시간', mm: '분',
   soon: '준비 중', calSoon: '월급날과 갑작스러운 일정이 여기에 생길 거예요.', rankSoon: '시즌 수익률로 겨루는 랭킹이 여기에 생길 거예요.', calSay: '달력은 아직 준비 중이에요.', rankSay: '랭킹은 아직 준비 중이에요.',
   foot: '가상 게임이며 투자 조언이 아니에요.', saved: '기록은 이 휴대폰의 브라우저에만 저장돼요.', home: 'Fire Portfolio로 가기', lang: 'English', test: '테스트 사이트', saveFail: '이 브라우저에는 기록을 저장할 수 없어요. 창을 닫으면 사라져요.', offline: '인터넷 연결이 끊겼어요. 연결되면 다시 받을게요.',
 };
@@ -65,7 +65,7 @@ const EN = {
     old: 'Couldn’t get a fresh price. Try again in a moment.', noprice: 'Couldn’t get a price for this stock.', halt: 'Trading in this stock is halted.', nofx: 'Couldn’t get the exchange rate, so US stocks can’t be traded.', stalefx: 'The exchange rate hasn’t moved for 5 minutes, so US stocks can’t be traded.',
     min: 'Trades start at ₩1,000.', broke: 'You’re out of cash. Sell something to buy again.', cash: 'That’s more cash than you have.', none: 'You don’t own this stock.', symbol: 'This stock can’t be traded here.', amount: 'Check the amount and try again.', unknown: 'This stock isn’t trading right now.', otc: 'It trades over the counter (OTC), which this game doesn’t cover.', foreign: 'It’s on a market this game doesn’t cover.', konex: 'It’s on KONEX, which this game doesn’t cover.', fail: 'Couldn’t get the price. Trying again every 10 seconds.',
   },
-  nextOpen: 'Opens {t} (in {r})', half: 'Closes early today ({t})', d: 'd', hh: 'h', mm: 'm',
+  nextOpen: 'Opens {t} (in\u00a0{r})', half: 'Closes early today ({t})', d: 'd', hh: 'h', mm: 'm',
   soon: 'Coming soon', calSoon: 'Paydays and surprise events will show up here.', rankSoon: 'Season return rankings will show up here.', calSay: 'The calendar isn’t ready yet.', rankSay: 'The ranking isn’t ready yet.',
   foot: 'This is a pretend game, not investment advice.', saved: 'Your progress is saved only in this browser.', home: 'Go to Fire Portfolio', lang: '한국어', test: 'Test site', saveFail: 'This browser can’t save your progress. It will be gone when you close the tab.', offline: 'You’re offline. We’ll try again once you’re back.',
 };
@@ -108,5 +108,5 @@ export const hm = (ms) => new Date(ms).toLocaleTimeString(loc(), { hour: 'numeri
 export const dayHm = (ms, now = Date.now()) => (new Date(ms).toDateString() === new Date(now).toDateString() ? hm(ms) : new Date(ms).toLocaleString(loc(), { month: isEn() ? 'short' : 'long', day: 'numeric', weekday: 'short', hour: 'numeric', minute: '2-digit' }));
 export function span(ms) {
   const m = Math.max(1, Math.round(ms / 60e3)), d = Math.floor(m / 1440), hh = Math.floor((m % 1440) / 60), mm = m % 60;
-  return [d && d + T('d'), hh && hh + T('hh'), !d && mm && mm + T('mm')].filter(Boolean).join(' ');
+  return [d && d + T('d'), hh && hh + T('hh'), !d && mm && mm + T('mm')].filter(Boolean).join('\u00a0');
 }

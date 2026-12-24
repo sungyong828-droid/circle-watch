@@ -13,7 +13,7 @@ export function scene(o) {
   const me = at(w.x, w.y, w.s, person(look, { words: o.words, light: p.light }));
   const guest = two && at(276, w.y, 1.02, g({ class: 'guest-in' }, person(NPC[o.guest], { words: o.words, light: p.light, flip: true })));
   const card = o.card && g('card-pop', rc(214, 92, 168, 50, 'rgba(20,10,36,.35)', 14), rc(212, 88, 168, 50, '#ffffff', 14), pa('M212 124l-16 12l24 -4z', '#ffffff'), tx(296, 121, 22, o.card, '#c9222c'));
-  const svg = draw(h('svg', { viewBox: '0 0 400 340', preserveAspectRatio: 'xMidYMax slice', role: 'img', 'aria-label': o.label || '', class: 'scene', 'data-level': o.level },
+  const svg = draw(h('svg', { viewBox: '0 0 400 340', preserveAspectRatio: 'xMidYMax slice', role: 'img', 'aria-label': o.label || '', class: two ? 'scene two' : 'scene', 'data-level': o.level },
     g('place', p.back), o.tags ? redTags(o.tags, o.words) : null, guest, g('me', me), card, g('fore', p.front)));
   setMood(svg, look.base);
   if (two) svg.querySelector('.guest-in').setAttribute('data-mood', NPC[o.guest].base);
