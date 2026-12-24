@@ -5614,10 +5614,11 @@
   const HOME_SECTIONS = [
     ['today', () => (EN ? '📌 Today in one line' : '📌 오늘 한 줄'), ['today-line'], () => (EN ? 'How much my holdings moved today' : '오늘 내 자산이 얼마나 움직였는지')],
     ['fire', () => (EN ? '🔥 My money' : '🔥 내 돈 요약'), ['home-fire'], () => (EN ? 'FIRE · Dividends · Tax' : '퇴사까지 · 배당금 · 세금')],
+    ['game', () => (EN ? '🎮 FIRE Survivor' : '🎮 파이어 생존기'), ['game-in'], () => (EN ? 'Paper trading game' : '모의투자 게임')],
     ['stocks', () => (EN ? '📈 My stocks' : '📈 내 종목'), ['ss-head', 'ss-folders', 'stock-switch', 'home-crcl', 'home-stock']],
     ['market', () => (EN ? '📊 Market' : '📊 시장'), ['mk-tabs', 'c-market', 'c-feargreed', 'c-flow', 'c-gurus'], () => (EN ? 'Overview · Fear & Greed · Money flow · Gurus' : '개요 · 공포탐욕 · 자금 동향 · 유명 투자자')],
   ];
-  const DEFAULT_ORDER = ['today', 'fire', 'market', 'stocks'];
+  const DEFAULT_ORDER = ['today', 'fire', 'game', 'market', 'stocks'];
   // 휴대폰 홈: 시장 개요·공포탐욕·자금 동향을 탭 하나로(넓은 화면은 셋 다 보임)
   const MK_TABS = [['market', 'c-market', () => (EN ? '📊 Overview' : '📊 시장 개요')], ['fg', 'c-feargreed', () => (EN ? '😨 Fear & Greed' : '😨 공포·탐욕')], ['flow', 'c-flow', () => (EN ? '💸 Money flow' : '💸 자금 동향')], ['gurus', 'c-gurus', () => (EN ? '💼 Gurus' : '💼 유명 투자자')]];
   function applyMkTab() {
@@ -5632,6 +5633,26 @@
     for (const id of ['home-crcl', 'home-stock']) document.getElementById(id)?.classList.toggle('hs-open', open);
     for (const b of document.querySelectorAll('[data-hsmore]')) { b.setAttribute('aria-expanded', String(open)); b.innerHTML = `${open ? (EN ? 'Hide key metrics & summary' : '핵심 지표·현재 상황 요약 접기') : (EN ? 'Show key metrics & summary' : '핵심 지표·현재 상황 요약 보기')} <span aria-hidden="true">${open ? '▴' : '▾'}</span>`; }
   }
+  // 🎮 게임(/game) 입구: 처음이면 소개, 하던 기록이 있으면 내 칭호·수익률(마지막으로 게임에서 본 가격 기준)
+  async function renderGameIn() {
+    const el = document.getElementById('game-in');
+    if (!el) return;
+    let title = EN ? 'FIRE Survivor' : '파이어 생존기', sub = EN ? 'Paper trading, starting with ₩100M' : '가상 1억원으로 시작하는 모의투자 게임', go = EN ? 'Play' : '하러 가기';
+    try {
+      const raw = localStorage.getItem('fpg.save.v1');
+      if (raw) {
+        const [G, I] = await Promise.all([import('./game-core.js'), import('./game-i18n.js')]), s = G.restore(raw);
+        if (s) {
+          const r = G.returnRate(s) * 100, x = Math.abs(r) < 0.05 ? 0 : r;
+          sub = `${(EN ? I.EN : I.KO).titles[G.level(G.total(s))]} · ${EN ? 'return' : '수익률'} ${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toFixed(1)}%`;
+          go = EN ? 'Continue' : '이어하기';
+        }
+      }
+    } catch {} // 기록을 못 읽으면 처음 온 사람처럼
+    el.href = `/game?lang=${EN ? 'en' : 'ko'}`;
+    el.querySelector('b').textContent = title; el.querySelector('small').textContent = sub; el.querySelector('.gi-go').textContent = go;
+  }
+  addEventListener('pageshow', () => { renderGameIn(); }); // 게임에서 뒤로 오면 방금 기록으로
   function homeLayout() {
     const L = readJSON('cw.homeLayout', null) || {};
     const order = (L.order || []).filter((k) => HOME_SECTIONS.some((x) => x[0] === k));

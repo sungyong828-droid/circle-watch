@@ -1,5 +1,5 @@
 // 파이어 생존기 — 문구(한국어·영어)와 숫자·시각 표시. 이 파일의 글자는 모두 화면에 '글자'로만 들어간다.
-const KO = {
+export const KO = {
   title: '파이어 생존기', gameLabel: '파이어 생존기 게임 화면', scene: '{t}의 장소', poke: '캐릭터에게 말 걸기',
   titles: ['월요병 신입', '사표 품은 대리', '눈치 안 보는 과장', '반쯤 은퇴한 부장', '파이어 성공'],
   lines: ['일은 내가 하는데 돈은 왜 없지…', '사표는 늘 가슴속에. 오늘은 아니다.', '점심시간 한 시간 반? 뭐 어때.', '회의요? 저 옥상인데요.', '월요일이 무슨 요일이었더라?'],
@@ -34,7 +34,7 @@ const KO = {
   soon: '준비 중', calSoon: '월급날과 갑작스러운 일정이 여기에 생길 거예요.', rankSoon: '시즌 수익률로 겨루는 랭킹이 여기에 생길 거예요.', calSay: '달력은 아직 준비 중이에요.', rankSay: '랭킹은 아직 준비 중이에요.',
   foot: '가상 게임이며 투자 조언이 아니에요.', saved: '기록은 이 휴대폰의 브라우저에만 저장돼요.', home: 'Fire Portfolio로 가기', lang: 'English', test: '테스트 사이트', saveFail: '이 브라우저에는 기록을 저장할 수 없어요. 창을 닫으면 사라져요.', offline: '인터넷 연결이 끊겼어요. 연결되면 다시 받을게요.',
 };
-const EN = {
+export const EN = {
   title: 'FIRE Survivor', gameLabel: 'FIRE Survivor game', scene: 'Where the {t} hangs out', poke: 'Talk to your character',
   titles: ['Monday-Blues Newbie', 'Resignation-Ready Associate', 'Unbothered Manager', 'Half-Retired Director', 'FIRE Achieved'],
   lines: ['I do all the work, so where’s all the money…', 'My resignation letter stays close to my heart. Just not today.', 'A 90-minute lunch? So what.', 'The meeting? I’m on the rooftop.', 'Wait, which day is Monday again?'],

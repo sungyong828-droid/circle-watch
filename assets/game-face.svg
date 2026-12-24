@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="7 4 106 106">
+<defs>
+<radialGradient id="bg" cx=".5" cy=".35" r=".8"><stop offset="0" stop-color="#ffd98a"/><stop offset="1" stop-color="#ff9d5c"/></radialGradient>
+<linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe6d0"/><stop offset="1" stop-color="#fbcfae"/></linearGradient>
+<linearGradient id="hr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a4152"/><stop offset="1" stop-color="#38273a"/></linearGradient>
+<linearGradient id="ir" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1830"/><stop offset="1" stop-color="#7a4a5c"/></linearGradient>
+</defs>
+<rect width="120" height="120" fill="url(#bg)"/>
+<path d="M22 124Q22 100 44 97H76Q98 100 98 124z" fill="#5f6fa3"/>
+<path d="M46 96L60 114L74 96z" fill="#fff"/>
+<path d="M56.5 102h7l2 5l-2.5 17h-6l-2.5 -17z" fill="#ee5a5a"/>
+<path d="M44 97L58 124H48L38 101zM76 97L62 124H72L82 101z" fill="#50609a"/>
+<path d="M14 66Q8 22 46 16Q44 9 51 5Q52 11 58 13Q62 5 71 6Q66 11 70 15Q112 20 106 66Q104 86 92 88H28Q16 86 14 66z" fill="url(#hr)"/>
+<ellipse cx="17" cy="70" rx="7" ry="8.5" fill="#fbcfae"/><ellipse cx="103" cy="70" rx="7" ry="8.5" fill="#fbcfae"/>
+<path d="M18 62Q18 34 60 34Q102 34 102 62Q103 101 60 101Q17 101 18 62z" fill="url(#sk)"/>
+<path d="M15 68Q10 28 60 25Q110 28 105 68Q101 58 97 51Q92 56 85 54Q89 49 87 44Q76 54 62 52Q67 47 66 42Q50 55 34 53Q28 54 23 58Q18 62 15 68z" fill="url(#hr)"/>
+<path d="M30 35Q43 28 58 29" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="4.5" stroke-linecap="round"/>
+<path d="M32 58.5Q38 55.5 44 57.5M88 58.5Q82 55.5 76 57.5" fill="none" stroke="#4a3242" stroke-width="2.8" stroke-linecap="round"/>
+<ellipse cx="39" cy="72" rx="8" ry="9.5" fill="url(#ir)"/><ellipse cx="81" cy="72" rx="8" ry="9.5" fill="url(#ir)"/>
+<circle cx="42" cy="68" r="3.3" fill="#fff"/><circle cx="84" cy="68" r="3.3" fill="#fff"/><circle cx="36.3" cy="76" r="1.7" fill="#fff" opacity=".9"/><circle cx="78.3" cy="76" r="1.7" fill="#fff" opacity=".9"/>
+<ellipse cx="32" cy="84" rx="7" ry="4.8" fill="#ff8f8f" opacity=".6"/><ellipse cx="88" cy="84" rx="7" ry="4.8" fill="#ff8f8f" opacity=".6"/>
+<path d="M53 82Q60 85 67 82Q66 91.5 60 91.5Q54 91.5 53 82z" fill="#b5404d" stroke="#8c2f3e" stroke-width="1.4" stroke-linejoin="round"/><path d="M56 89.3Q60 86 64 89.3Q60 92.3 56 89.3z" fill="#ff9aa0"/>
+</svg>

@@ -2629,3 +2629,13 @@ canvas[data-cz] { touch-action: pan-y; }
 .ct-earn em, .cth-e em { font-style: normal; font-weight: 700; }
 .ct-earn em.up { color: var(--up); } .ct-earn em.down { color: var(--down); }
 .cte-e { display: inline-grid; place-items: center; width: 15px; height: 15px; margin-right: 5px; border-radius: 50%; font: 700 9.5px/1 var(--sans); color: #fff; background: #6b7684; vertical-align: 1px; }
+
+/* 🎮 홈의 게임(파이어 생존기) 입구 */
+.game-in { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 9px 12px 9px 9px; border-radius: var(--radius); border: 1px solid #6a4688; background: linear-gradient(100deg, #33204f, #4a2a63 60%, #7a3150); color: #fff; text-decoration: none; min-width: 0; }
+.game-in img { flex: none; width: 54px; height: 54px; border-radius: 14px; }
+.gi-t { flex: 1; min-width: 0; display: grid; gap: 3px; word-break: keep-all; }
+.gi-t b { font-size: 16px; font-weight: 800; letter-spacing: -0.02em; }
+.gi-t small { font-size: 12px; line-height: 1.35; color: #dccfea; }
+.gi-go { flex: none; padding: 9px 12px; border-radius: 12px; background: #d9333a; font-size: 13px; font-weight: 800; white-space: nowrap; }
+.game-in:active { transform: scale(0.985); }
+.game-in:focus-visible { outline: 3px solid #ffd166; outline-offset: 2px; }

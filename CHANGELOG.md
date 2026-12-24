@@ -11,6 +11,7 @@
 
 <!-- 다음 실제 배포에 들어갈 변경을 여기에 적는다. 비워 두면 커밋 제목으로 채운다. -->
 
+- 홈의 '퇴사까지·배당금·세금' 아래에 게임 입구 추가: 하던 기록이 있으면 내 칭호와 수익률이 보이고, '홈 화면 편집'에서 옮기거나 숨길 수 있어요 <!-- EN Added a game shortcut on Home below FIRE · Dividends · Tax. If you have a saved game it shows your title and return. Move or hide it in Customize Home. -->
 - 새 화면 '파이어 생존기'(/game): 가상의 1억원으로 실제 미국·한국 주식과 ETF를 사고팔아 20억원을 모으는 모의투자 게임 연습판. 총자산에 따라 칭호·옷·장소가 바뀌고, 기록은 휴대폰 브라우저에만 저장 <!-- EN New: 'FIRE Survivor' (/game), a practice version of a pretend trading game. Start with a pretend ₩100M, trade real US and Korean stocks and ETFs, and aim for ₩2B. Your title, outfit and scene change with your total assets, and progress is saved only in your browser. -->
 - 새로고침할 때마다 '국채 금리를 받지 못했어요'라고 뜨던 문제 수정(서버가 모은 금리를 사용) <!-- internal -->
 - 시세 제공처(Nasdaq)가 응답하지 않을 때 '퇴사까지' 시세가 늦게 뜨던 문제 개선, 한국 보유 종목은 저장된 가격을 먼저 보여 주기 <!-- internal -->
