@@ -1,17 +1,29 @@
 // 게임 주소(/api/game/*) 전용 요청 제한 — 위쪽 functions/api/_middleware.js 의 공통 보호(같은 사이트만·분당 300회)에 더해 더 좁게 막는다.
 // 화면을 열어 두면 10초에 한 번이라 한 사람은 분당 20회 안쪽이다. 같은 인터넷(회사·카페)을 여럿이 써도 되게 여유를 둔다.
-const PER_MIN = { quote: 90, us: 10, why: 20 };
+const PER_MIN = { quote: 90, us: 10, why: 40 };
+
+// 세는 법: 숫자 하나를 여럿이 읽고 고쳐 쓰면 한꺼번에 몰릴 때 서로 덮어써서 덜 세게 된다(실제로 1분에 130번이 다 통과했다).
+// 그래서 실행 공간마다 자기 칸(4칸 중 하나)에 메모리로 정확히 세어 적고, 다른 칸의 수를 더한다. 같은 데이터센터 안에서만 합쳐지는 간이 제한이다.
+const SLOTS = 4, mine = new Map();
+let slot = -1;
+const keyOf = (name, ip, min, i) => new Request(`https://ratelimit.internal/game2/${name}/${encodeURIComponent(ip)}/${min}/${i}`);
+async function count(name, ip, waitUntil) {
+  if (slot < 0) slot = Math.floor(Math.random() * SLOTS);
+  const min = Math.floor(Date.now() / 60000), k = `${name}|${ip}|${min}`;
+  if (mine.size > 4000) mine.clear(); // 메모리 보호
+  mine.set(k, (mine.get(k) || 0) + 1);
+  const seen = await Promise.all(Array.from({ length: SLOTS }, async (_, i) => { const r = await caches.default.match(keyOf(name, ip, min, i)).catch(() => null); return r ? Number(await r.text()) || 0 : 0; }));
+  const own = Math.max(mine.get(k) || 1, seen[slot]);
+  mine.set(k, own);
+  waitUntil(caches.default.put(keyOf(name, ip, min, slot), new Response(String(own), { headers: { 'cache-control': 'public, max-age=120' } })).catch(() => {}));
+  return own + seen.reduce((a, n, i) => (i === slot ? a : a + n), 0);
+}
 
 export async function onRequest({ request, next, waitUntil }) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD' } });
-  const name = new URL(request.url).pathname.split('/')[3] || '', max = PER_MIN[name];
+  const name = new URL(request.url).pathname.split('/')[3] || '', max = Object.hasOwn(PER_MIN, name) ? PER_MIN[name] : 0;
   if (!max) return new Response('not found', { status: 404 });
-  const ip = request.headers.get('cf-connecting-ip') || 'unknown';
-  try {
-    const key = new Request(`https://ratelimit.internal/game/${name}/${encodeURIComponent(ip)}/${Math.floor(Date.now() / 60000)}`);
-    const hit = await caches.default.match(key), n = (hit ? Number(await hit.text()) || 0 : 0) + 1;
-    if (n > max) return new Response(JSON.stringify({ error: 'slow down' }), { status: 429, headers: { 'content-type': 'application/json; charset=utf-8', 'retry-after': '30' } });
-    waitUntil(caches.default.put(key, new Response(String(n), { headers: { 'cache-control': 'public, max-age=120' } })));
-  } catch {}
+  const n = await count(name, request.headers.get('cf-connecting-ip') || 'unknown', waitUntil).catch(() => 0);
+  if (n > max) return new Response(JSON.stringify({ error: 'slow down' }), { status: 429, headers: { 'content-type': 'application/json; charset=utf-8', 'retry-after': '30' } });
   return next();
 }

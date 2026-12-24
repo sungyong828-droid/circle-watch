@@ -130,10 +130,11 @@ export async function gameUs(cache, ctx) {
 }
 
 // GET /api/game/why?q=TCEHY — 검색에 안 나온 이유: otc · konex · foreign · kind(워런트·우선주 등) · none
+// 한글로 찾았을 때 기존 검색이 모르는 미국 종목(버크셔 → BRK.B)은 us 에 종목코드와 한글 이름을 넣어 준다(목록에 있는 것만 앱이 보여 준다)
 export async function gameWhy(url, cache, ctx) {
   const q = String(url.searchParams.get('q') || '').normalize('NFC').replace(/[^\p{L}\p{N} .&-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 30);
   if (!q) return json({ why: 'none' });
-  const k = 'why/' + encodeURIComponent(q.toLowerCase());
+  const k = 'why2/' + encodeURIComponent(q.toLowerCase());
   const hit = await cache.match(cacheKey(k)).catch(() => null);
   if (hit) return json(await hit.json());
   const has = /[가-힣ㄱ-ㅎ]/.test(q), out = { why: 'none' };
@@ -142,6 +143,7 @@ export async function gameWhy(url, cache, ctx) {
     if (has || /^\d/.test(q)) {
       const L = (await get(`https://ac.stock.naver.com/ac?q=${encodeURIComponent(q)}&target=stock`))?.items || [];
       const x = L.find((i) => norm(i.name) === n || norm(i.code) === n) || L.find((i) => norm(i.name).startsWith(n));
+      if (has) out.us = L.filter((i) => i.nationCode === 'USA').map((i) => ({ s: String(i.code || '').toUpperCase().replace(' ', '.'), n: String(i.name || '').slice(0, 40) })).filter((i) => US_RE.test(i.s)).slice(0, 6);
       if (x) { out.name = String(x.name).slice(0, 60); out.why = /KONEX/i.test(x.typeCode) ? 'konex' : /OTC|PINK/i.test(x.typeCode) ? 'otc' : x.nationCode === 'KOR' || x.nationCode === 'USA' ? 'kind' : 'foreign'; }
     } else {
       const L = (await get(`https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=8&newsCount=0`))?.quotes || [];

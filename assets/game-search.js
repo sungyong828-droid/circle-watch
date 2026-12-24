@@ -1,7 +1,7 @@
 // 파이어 생존기 — 종목 검색(한글 이름·영어 이름·종목코드). 목록은 처음 검색할 때 한 번만 받는다.
 let list = null, loading = null;
 const byS = new Map();
-const norm = (s) => String(s || '').normalize('NFC').toUpperCase().replace(/[\s.\-/·&,()]/g, '');
+const norm = (s) => String(s || '').normalize('NFC').toUpperCase().replace(/[\s.\-/·&,()\p{Cf}]/gu, '');
 const getJson = async (u, ms = 15000) => { const r = await fetch(u, { signal: AbortSignal.timeout(ms) }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); };
 
 /** 한국(krx + 우선주·ETN 등) + 미국(하루 한 번 새로 받은 목록, 안 되면 미리 넣어 둔 목록) */
@@ -42,17 +42,23 @@ export async function search(q, onFirst) {
   const L = local(q), first = L.map(([, it]) => it);
   if (/^\d/.test(q.trim()) || !/^[\p{L}\p{N}\s.&'’-]+$/u.test(q.trim())) return first; // 이름·종목코드에 없는 글자가 섞였으면 서버에 묻지 않는다
   onFirst?.(first);
-  const r = await getJson('/api/lookup?q=' + encodeURIComponent(q.trim().slice(0, 40)), 8000).catch(() => null);
-  const up = (r?.results || []).map((x) => ({ it: byS.get(x.symbol), ko: typeof x.kr === 'string' ? x.kr.slice(0, 40) : '' })).filter((x) => x.it);
+  const han = /[가-힣ㄱ-ㅎ]/.test(q), r = await getJson('/api/lookup?q=' + encodeURIComponent(q.trim().slice(0, 40)), 8000).catch(() => null);
+  let hits = r?.results || [];
+  if (han && !hits.some((x) => byS.has(x.symbol) && !/\.(KS|KQ)$/.test(x.symbol))) hits = hits.concat(((await why(q)).us || []).map((x) => ({ symbol: x.s, kr: x.n }))); // 기존 검색이 모르는 한글 이름의 미국 종목
+  const up = hits.map((x) => ({ it: byS.get(x.symbol), ko: typeof x.kr === 'string' ? x.kr.slice(0, 40) : '' })).filter((x) => x.it);
   if (!up.length) return first;
   const t = norm(q), top = (x) => (x.ko && norm(x.ko) === t) || x.it.a === t;
   const seen = new Set(), out = [], push = (it, ko) => { if (!seen.has(it.s)) { seen.add(it.s); out.push(ko ? { ...it, ko } : it); } };
   L.filter(([s]) => s < 1).forEach(([, it]) => push(it, up.find((x) => x.it === it)?.ko));
   up.filter(top).forEach((x) => push(x.it, x.ko));
-  const han = /[가-힣ㄱ-ㅎ]/.test(q);
   if (han) L.filter(([s]) => s < 2).forEach(([, it]) => push(it)); // 한글이면 한국 종목 먼저
   up.forEach((x) => push(x.it, x.ko));
   first.forEach((it) => push(it));
   return out;
 }
-export async function why(q) { return getJson('/api/game/why?q=' + encodeURIComponent(q.trim().slice(0, 30)), 9000).catch(() => ({ why: 'none' })); }
+const asked = new Map(); // 같은 검색어를 두 번 묻지 않는다
+export function why(q) {
+  const k = q.trim().slice(0, 30);
+  if (!asked.has(k)) asked.set(k, getJson('/api/game/why?q=' + encodeURIComponent(k), 9000).catch(() => { asked.delete(k); return { why: 'none' }; }));
+  return asked.get(k);
+}
