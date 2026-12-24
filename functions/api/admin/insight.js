@@ -68,12 +68,19 @@ export async function onRequestGet({ request, env }) {
   if (deny) return deny;
   const today = kstDay(), Q = queries(today), keys = Object.keys(Q), out = {};
   const run = ([sql, ...a]) => env.STATS.prepare(sql).bind(...a);
+  // 하나가 실패해도 나머지는 보여 준다: 묶음(batch)은 하나만 틀려도 전부 실패하므로, 실패하면 하나씩 다시 묻는다.
+  // landing은 pageviews 표(stats/migrate-6.sql)가 있어야 해서 늘 따로 묻는다(표가 없으면 null → 화면에서 '–')
+  const core = keys.filter((k) => k !== 'landing'), failed = {};
+  const one = async (k) => { try { out[k] = (await run(Q[k]).all()).results || []; } catch (e) { out[k] = null; failed[k] = String(e?.message || e).slice(0, 160); } };
+  const landing = one('landing');
   try {
-    const res = await env.STATS.batch(keys.map((k) => run(Q[k])));
-    keys.forEach((k, i) => { out[k] = res[i].results || []; });
-  } catch (e) { return json({ error: 'query', message: String(e?.message || e).slice(0, 200) }, 500); }
+    const res = await env.STATS.batch(core.map((k) => run(Q[k])));
+    core.forEach((k, i) => { out[k] = res[i].results || []; });
+  } catch { await Promise.all(core.map(one)); }
+  await landing;
+  if (core.every((k) => failed[k])) return json({ error: 'query', message: failed[core[0]] }, 500);
   return json({
-    at: new Date().toISOString(), today, range: ranges(today), week: out.week[0] || {}, now: out.now[0] || {}, prev: out.prev[0] || {},
-    refs: out.refs, features: featureRows(out.used), kinds: out.kinds, cohort: out.cohort, freq: out.freq, landing: out.landing, ...(out.meta[0] || {}),
+    at: new Date().toISOString(), today, range: ranges(today), failed, week: out.week?.[0] || {}, now: out.now?.[0] || {}, prev: out.prev?.[0] || {},
+    refs: out.refs || [], features: featureRows(out.used || []), kinds: out.kinds || [], cohort: out.cohort || [], freq: out.freq || [], landing: out.landing, ...(out.meta?.[0] || {}),
   });
 }

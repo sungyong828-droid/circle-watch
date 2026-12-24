@@ -260,11 +260,19 @@
     store.set('cw.admNames', JSON.stringify(symNames));
     return true;
   }
-  function picksHtml(rows, dev) {
+  // 인기 종목: 최근 30일 ↔ 전체(고른 쪽은 이 기기에 기억)
+  let pickAll = store.get('cw.admPickAll') === 'true';
+  function picksCard(j) {
+    const tabs = [[false, '최근 30일'], [true, '전체 기간']];
+    return `<div class="fb-tabs" role="group" aria-label="인기 종목 기간">${tabs.map(([v, l]) => `<button type="button" class="btn-ghost sm" data-pickall="${v}" aria-pressed="${v === pickAll}">${l}</button>`).join('')}</div>
+      ${pickAll ? picksHtml(j.picksAll, j.pickDevicesAll, true) : picksHtml(j.picks, j.pickDevices)}
+      <p class="adm-dim">${pickAll ? '전체 기간 = 집계를 시작한 뒤 종목을 추가한 모든 기기. 요즘 안 오는 기기도 세고, 방문자가 뺀 종목은 빠져요.' : '최근 30일 = 30일 안에 방문한 기기에 담겨 있는 종목이에요.'}</p>`;
+  }
+  function picksHtml(rows, dev, all) {
     if (!rows?.length) return '<p class="adm-dim">아직 기록이 없어요. 방문자가 관심 종목을 추가하면 여기에 쌓여요.</p>';
     const max = rows[0].n || 1, krN = rows.filter((r) => KR_SYM.test(r.sym)).length;
-    return `<ol class="adm-picks">${rows.map((r, i) => { const kr = KR_SYM.test(r.sym), nm = symNames[r.sym]; return `<li><em>${i + 1}</em><span class="pk-n"><b>${esc(nm || (kr ? r.sym.slice(0, 6) : r.sym))}</b><small>${kr ? '🇰🇷 ' + r.sym.slice(0, 6) + (r.sym.endsWith('.KQ') ? ' 코스닥' : ' 코스피') : '🇺🇸 ' + esc(r.sym)}</small></span><i style="width:${Math.max(4, (r.n / max) * 100)}%"></i><span>${nf(r.n)}대${r.week ? `<small>이번 주 ${nf(r.week)}</small>` : ''}${r.n >= 3 ? '' : '<small>비공개</small>'}</span></li>`; }).join('')}</ol>
-      <p class="adm-dim">종목을 추가한 기기 ${nf(dev)}대 기준 · 미국 ${nf(rows.length - krN)}종목 · 한국 ${nf(krN)}종목. 3대 이상인 종목만 방문자 화면(종목 추가 창)의 '많이 추가한 종목'에 보여요 — 블로그 글감으로 써 보세요.</p>`;
+    return `<ol class="adm-picks">${rows.map((r, i) => { const kr = KR_SYM.test(r.sym), nm = symNames[r.sym]; return `<li><em>${i + 1}</em><span class="pk-n"><b>${esc(nm || (kr ? r.sym.slice(0, 6) : r.sym))}</b><small>${kr ? '🇰🇷 ' + r.sym.slice(0, 6) + (r.sym.endsWith('.KQ') ? ' 코스닥' : ' 코스피') : '🇺🇸 ' + esc(r.sym)}</small></span><i style="width:${Math.max(4, (r.n / max) * 100)}%"></i><span>${nf(r.n)}대${r.week ? `<small>이번 주 ${nf(r.week)}</small>` : ''}${all || r.n >= 3 ? '' : '<small>비공개</small>'}</span></li>`; }).join('')}</ol>
+      <p class="adm-dim">종목을 추가한 기기 ${nf(dev)}대 기준 · 미국 ${nf(rows.length - krN)}종목 · 한국 ${nf(krN)}종목.${all ? '' : " 3대 이상인 종목만 방문자 화면(종목 추가 창)의 '많이 추가한 종목'에 보여요 — 블로그 글감으로 써 보세요."}</p>`;
   }
   // 유입 채널: 유입 경로(다른 사이트 주소나 ?ref= 이름)를 검색·블로그·SNS 등으로 묶는다
   const CHANNELS = [
@@ -364,6 +372,7 @@
     const mixed = !I.demoSince || I.demoSince > R.M0; // 예시 보기를 따로 세기 전 기록이 섞인 구간
     const mixNote = mixed ? ` '내 종목을 넣음'은 ${I.demoSince ? `${md(I.demoSince)} 전` : '지금까지'} 기록에 예시 포트폴리오만 본 사람도 섞여 있어 <b>실제보다 높아요</b>.` : '';
     const steps = [['app', '대시보드를 열었다', '소개 페이지만 보고 나간 사람은 빠져요'], ['look', '홈 말고 다른 화면도 봤다', '차트·실적·뉴스·배당·계산기 등'], ['setup', '내 종목을 넣었다', '퇴사 계산·배당·관심 종목 중 하나라도'], ['ret', '7일 안에 다시 왔다', '가장 중요한 숫자예요']];
+    const PART = { week: '이번 주 방문자', now: '새 방문자', prev: '이전 기간 비교', refs: '유입 경로', used: '쓴 화면', kinds: '기기·언어', cohort: '주별', freq: '방문 횟수', meta: '집계 시작일' }, lost = Object.keys(I.failed || {}).filter((k) => k !== 'landing');
     const lines = insightLines(I, mixed), C = chanRows(I.refs), F = featRows(I.features).filter((x) => x.n >= FEW && x.on >= FEW).sort((a, b) => b.d - a.d);
     const mix = [['new', '새로 온', W.new, W.pnew], ['stay', '계속 오는', W.stay, W.pstay], ['back', '오랜만에 온', W.back, W.pback]];
     const FB = ['하루만 온 기기', '2~3일', '4~9일', '10일 이상(단골)'], fr = FB.map((l, b) => ({ l, ...(I.freq || []).find((x) => x.b === b) })), frT = fr.reduce((a, x) => a + (x.n || 0), 0), frD = fr.reduce((a, x) => a + (x.days || 0), 0);
@@ -373,7 +382,7 @@
     const heat = (a, n) => (n < FEW ? '' : ` style="background:color-mix(in srgb, var(--c-teal) ${Math.min(60, Math.round(ratio(a, n) * 100))}%, transparent)"`);
     const refs = (I.refs || []).filter((r) => r.n >= 3).slice(0, 25);
     return `<section class="card adm-sum"><h2>📌 이번 주 요약 <small>어제까지 7일(${span(R.A, R.Y)}) · 새 방문자는 최근 4주</small></h2>
-        ${lines.length ? `<ul class="adm-lines">${lines.map(([t, s, h]) => `<li class="${LINE_IC[t][1]}"><i role="img" aria-label="${LINE_IC[t][2]}">${LINE_IC[t][0]}</i><div><p>${s}</p>${h ? `<small>${h}</small>` : ''}</div></li>`).join('')}</ul>` : '<p class="adm-dim">아직 비교할 기록이 없어요.</p>'}</section>
+        ${lines.length ? `<ul class="adm-lines">${lines.map(([t, s, h]) => `<li class="${LINE_IC[t][1]}"><i role="img" aria-label="${LINE_IC[t][2]}">${LINE_IC[t][0]}</i><div><p>${s}</p>${h ? `<small>${h}</small>` : ''}</div></li>`).join('')}</ul>` : '<p class="adm-dim">아직 비교할 기록이 없어요.</p>'}${lost.length ? `<p class="adm-err">일부 분석(${lost.map((k) => PART[k] || k).join(' · ')})을 불러오지 못했어요. 아래에서 비어 보여도 기록이 없는 게 아니에요. <small>${esc(I.failed[lost[0]])}</small></p>` : ''}</section>
       <div class="adm-2">
         <section class="card"><h2>새 방문자는 얼마나 자리 잡나 <small>${span(R.M0, R.M1)}에 처음 온 ${nf(N.n)}대</small></h2>
           ${N.n ? `<ol class="adm-steps">${steps.map(([k, t, h]) => `<li><div><b>${t}</b><small>${h}</small></div><span>${pctOf(N[k], N.n)} ${pp(N[k], N.n, P[k], P.n)}</span><i><u style="width:${Math.round(ratio(N[k], N.n) * 100)}%"></u></i></li>`).join('')}</ol>` : '<p class="adm-dim">이 기간에 처음 온 기기가 없어요.</p>'}
@@ -439,7 +448,7 @@
         <div class="adm-row"><span class="adm-dim">최근 7일 신규 ${nf(j.weekNew)} ${delta(j.weekNew, j.prevWeekNew)} · 지난 7일 신규 ${nf(j.prevWeekNew)}</span><button type="button" class="btn-ghost sm" id="adm-csv">CSV 내려받기</button></div>
       </section>
       <section class="card" id="adm-fb"><h2>💬 고객 문의 · 개선 제안 ${j.feedbackCount?.new ? `<em class="fb-badge">새 글 ${nf(j.feedbackCount.new)}</em>` : ''}</h2><div id="adm-fb-body">${feedbackHtml(j.feedback, j.feedbackCount)}</div></section>
-      <section class="card"><h2>인기 종목 <small>관심 종목에 새로 추가한 종목 · 최근 30일</small></h2><div id="adm-picks">${picksHtml(j.picks, j.pickDevices)}</div></section>
+      <section class="card"><h2>인기 종목 <small>관심 종목에 새로 추가한 종목</small></h2><div id="adm-picks">${picksCard(j)}</div></section>
       <div class="adm-2">
         <section class="card"><h2>유입 채널 <small>최근 30일 · 어디서 들어왔나</small></h2>${channelsHtml(j.refs30)}</section>
         <section class="card"><h2>검색 노출 <small>구글·네이버 등록 점검</small></h2>${seoHtml()}</section>
@@ -495,7 +504,7 @@
     refLink();
     if (quiet && healthHtml) document.getElementById('adm-health').innerHTML = healthHtml; else runHealth(); // 자동 새로고침 때는 지난 확인 결과 유지
     runSeo();
-    resolveNames((j.picks || []).map((r) => r.sym)).then((changed) => { const el = document.getElementById('adm-picks'); if (changed && el) el.innerHTML = picksHtml(j.picks, j.pickDevices); });
+    resolveNames([...new Set([...(j.picks || []), ...(j.picksAll || [])].map((r) => r.sym))]).then((changed) => { const el = document.getElementById('adm-picks'); if (changed && el) el.innerHTML = picksCard(j); });
     document.getElementById('adm-nocount').addEventListener('change', async (ev) => {
       const on = ev.target.checked;
       ev.target.disabled = true;
@@ -507,6 +516,8 @@
 
   btn.addEventListener('click', () => load());
   main.addEventListener('click', async (ev) => {
+    const pk = ev.target.closest('[data-pickall]');
+    if (pk && lastStats) { pickAll = pk.dataset.pickall === 'true'; store.set('cw.admPickAll', String(pickAll)); document.getElementById('adm-picks').innerHTML = picksCard(lastStats); document.querySelector(`[data-pickall="${pickAll}"]`)?.focus(); return; }
     const ff = ev.target.closest('[data-fbf]');
     if (ff) { fbFilter = ff.dataset.fbf; const box = document.getElementById('adm-fb-body'); if (box && lastStats) box.innerHTML = feedbackHtml(lastStats.feedback, lastStats.feedbackCount); return; }
     const fa = ev.target.closest('[data-fbid]');

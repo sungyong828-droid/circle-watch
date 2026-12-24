@@ -36,11 +36,13 @@ export async function onRequestGet({ request, env }) {
     q(`SELECT msg, SUM(n) AS n, MAX(last_at) AS last_at, COUNT(*) AS days FROM errors WHERE day >= ?1 GROUP BY msg ORDER BY n DESC LIMIT 15`, from7),
     q(`SELECT day, COUNT(*) AS ips, SUM(n) AS n, MAX(last_at) AS last_at, SUM(n >= ?2 AND ?3 - last_at < ?4) AS locked FROM auth_fail WHERE day >= ?1 GROUP BY day ORDER BY day DESC`, from7, LOCK_FAILS, now, LOCK_MS),
   ]);
-  // 인기 종목(관심 종목에 새로 추가한 티커 · 최근 30일 · 기기 수) — 관리자 화면은 1대도 보여 준다(공개 /api/popular 는 3대 이상만)
-  const [picks, pickDev] = await Promise.all([
+  // 인기 종목(관심 종목에 새로 추가한 티커 · 최근 30일과 전체 · 기기 수. picks.day = 그 기기에서 마지막으로 확인한 날) — 관리자 화면은 1대도 보여 준다(공개 /api/popular 는 3대 이상만)
+  const [picks, pickDev, picksAll, pickDevAll] = await Promise.all([
     q(`SELECT sym, COUNT(*) AS n, SUM(day >= ?2) AS week FROM picks WHERE day >= ?1 AND ${EX} GROUP BY sym ORDER BY n DESC, sym LIMIT 25`, from30, from7),
     q(`SELECT COUNT(DISTINCT vid) AS n FROM picks WHERE day >= ?1 AND ${EX}`, from30),
-  ]).catch(() => [[], []]);
+    q(`SELECT sym, COUNT(*) AS n, SUM(day >= ?1) AS week FROM picks WHERE ${EX} GROUP BY sym ORDER BY n DESC, sym LIMIT 30`, from7),
+    q(`SELECT COUNT(DISTINCT vid) AS n FROM picks WHERE ${EX}`),
+  ]).catch(() => [[], [], [], []]);
   // 소개·검색용 페이지 조회(최근 30일 · 페이지 × 날짜) — 기기 수 · 조회수 · 그날 처음 온 기기 수. 표를 만들기 전(migrate-6)이면 빈 목록
   const pages = await q(`SELECT p.page, p.day, COUNT(*) AS devices, SUM(p.views) AS views, SUM(COALESCE(v.is_new, 0)) AS newbies
      FROM pageviews p LEFT JOIN visits v ON v.day = p.day AND v.vid = p.vid
@@ -69,7 +71,7 @@ export async function onRequestGet({ request, env }) {
     at: new Date(now).toISOString(), today, days, total: total[0] || {}, refs7, refsToday, countries, devices,
     liveNow: live[0]?.n || 0, week: week[0]?.n || 0, weekNew: week[0]?.newbies || 0, prevWeek: prevWeek[0]?.n || 0, prevWeekNew: prevWeek[0]?.newbies || 0,
     returning: back[0]?.n || 0, excludedDevices: exN[0]?.n || 0,
-    picks, pickDevices: pickDev[0]?.n || 0, pages, uses,
+    picks, pickDevices: pickDev[0]?.n || 0, picksAll, pickDevicesAll: pickDevAll[0]?.n || 0, pages, uses,
     feedback: fb, feedbackCount: Object.fromEntries(fbN.map((r) => [r.status, r.n])),
     refs30, langs, hours, errors: errs, authFails: fails, lockRule: { fails: LOCK_FAILS, minutes: LOCK_MS / 60000 },
     me,
