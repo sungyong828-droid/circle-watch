@@ -1610,7 +1610,8 @@ export async function buildQuote(extra = []) {
   syms.forEach((s, i) => { out[s] = v(res[i]); });
   const miss = syms.filter((s) => !out[s]);
   if (miss.length) {
-    await sleep(300);
+    const resting = await globalThis.caches?.default.match(new Request(NASDAQ_REST)).catch(() => null); // Nasdaq을 쉬는 중이면 기다릴 이유가 없다 → 바로 Yahoo
+    if (!resting) await sleep(300);
     const again = await Promise.allSettled(miss.map((s) => one(s).catch(() => yahooQuote(s))));
     miss.forEach((s, i) => { out[s] = v(again[i]); });
   }
