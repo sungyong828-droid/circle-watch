@@ -19,7 +19,7 @@ subprocess.run([sys.executable, os.path.join(ROOT, 'i18n', 'build_dict.py')], ch
 
 shutil.rmtree(DIST, ignore_errors=True)
 os.makedirs(os.path.join(DIST, 'data'))
-for f in ['index.html', 'admin.html', '_headers', 'robots.txt', 'sw.js', 'manifest.webmanifest', 'offline.html']:  # sw.js: 폰 알림(푸시)만 받는 서비스 워커
+for f in ['index.html', 'admin.html', 'game.html', '_headers', 'robots.txt', 'sw.js', 'manifest.webmanifest', 'offline.html']:  # sw.js: 폰 알림(푸시)만 받는 서비스 워커
     shutil.copy(os.path.join(ROOT, f), os.path.join(DIST, f))
 shutil.copytree(os.path.join(ROOT, 'assets'), os.path.join(DIST, 'assets'))
 for f in ['faa-joby.json', 'spcx-facts.json', 'tem-kpis.json', 'us-margin.json', 'updates.json']:
@@ -29,6 +29,13 @@ shutil.copytree(os.path.join(ROOT, 'data', 'biz'), os.path.join(DIST, 'data', 'b
 _biz = sorted(f[:-5] for f in os.listdir(os.path.join(ROOT, 'data', 'biz')) if f.endswith('.json'))
 _keys = re.search(r"const BIZ_KEYS = new Set\(\[([^\]]*)\]\)", open(os.path.join(ROOT, 'assets', 'app.js'), encoding='utf-8').read())
 assert _keys and sorted(re.findall(r"'([^']+)'", _keys.group(1))) == _biz, ('BIZ_KEYS가 data/biz 파일 목록과 다릅니다', _biz)
+
+# 게임(/game)의 칭호 미리 보기(/game-lab)는 테스트 사이트에만 넣는다(deploy.py test·확인용 서버가 FP_LAB=1 로 알려 준다)
+LAB = os.environ.get('FP_LAB') == '1'
+if LAB:
+    shutil.copy(os.path.join(ROOT, 'lab', 'game-lab.html'), os.path.join(DIST, 'game-lab.html'))
+    for f in ['game-lab.js', 'game-lab.css']:
+        shutil.copy(os.path.join(ROOT, 'lab', f), os.path.join(DIST, 'assets', f))
 
 app = os.path.join(DIST, 'assets', 'app.js')
 s = open(app, encoding='utf-8').read()
@@ -155,6 +162,10 @@ with open(hdr, 'a', encoding='utf-8') as f:
     for fn in _top:
         f.write(f'/assets/{fn}\n  Cache-Control: public, max-age=31536000, immutable\n')
 print(f'캐시 주소: {len(_top)}개 파일에 내용 해시 적용')
+
+# 게임 테스트용 화면·샘플이 실제 배포본에 섞이면 멈춘다
+if any(f.startswith('game-sample') or ('game-lab' in f and not LAB) for _, _, fs in os.walk(DIST) for f in fs):
+    sys.exit('배포 폴더에 게임 테스트용 파일이 들어갔어요')
 
 # 최종 확인: dist 어디에도 개인 식별자가 남아 있으면 배포하지 않는다
 leaks = []

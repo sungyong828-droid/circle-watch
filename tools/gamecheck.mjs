@@ -1,0 +1,133 @@
+// 게임(/game) 화면 자동 점검: 처음 화면 → 이야기 → 검색 → 사기 → 칭호 상승 → 팔기까지 직접 눌러 보며 문제를 찾는다.
+//   python build.py → node tools/devserver.mjs → node tools/gamecheck.mjs http://localhost:8788 [--shots 폴더]
+// 시세는 점검용 가짜 값으로 바꿔치기한다(장이 닫힌 시간에도 거래를 시험하고, 시세 제공처에 부담을 주지 않으려고).
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
+const BASE = (args[0] && !args[0].startsWith('--') ? args[0] : 'https://test.my-fire-portfolio.pages.dev').replace(/\/$/, '');
+const WIDTHS = opt('widths', '360,390,1280').split(',').map(Number), LANGS = opt('langs', 'ko,en').split(','), SHOTS = opt('shots', ''), SCALE = +opt('scale', '1');
+const CHROME = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find((p) => p && existsSync(p));
+if (!CHROME) { console.error('크롬을 찾지 못했어요. CHROME_PATH 를 정해 주세요.'); process.exit(2); }
+const WRAP = readFileSync(new URL('./wrapcheck.js', import.meta.url), 'utf8').trim().replace(/;$/, '');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+
+// 가짜 시세: 2026-12-28(월) 한국장·12-29 미국장 시간으로 맞춘다. __m.px 로 가격을, __m.at 으로 시각을 바꾼다
+const MOCK = `(() => {
+  const real = window.fetch.bind(window), base = Date.parse('2026-12-28T15:00:00Z'), t0 = Date.now();
+  const m = (window.__m = { at: base, calls: 0, px: { 'AAPL': 250, 'SOXL': 40, 'NVDA': 180, '005930.KS': 80000, '000660.KS': 300000, 'TSLA': 400, 'SCHD': 28, 'QQQ': 600 }, open: true });
+  window.fetch = (u, o) => {
+    const url = String(u);
+    if (url.startsWith('/api/game/quote')) {
+      m.calls++;
+      const now = m.at + (Date.now() - t0), q = {};
+      for (const s of decodeURIComponent(url.split('s=')[1]).split(',')) { const p = m.px[s] ?? 10; q[s] = { p, prev: p * 0.985, cur: /K[SQ]$/.test(s) ? 'KRW' : 'USD', t: now - 1500, open: m.open, rt: true, halt: false, ex: 'NMS', name: s, got: now - 300, ...(m.ext ? { ext: { p: p * 1.01, k: 'post' } } : {}) }; }
+      return Promise.resolve(new Response(JSON.stringify({ now, q, fx: { r: 1450, t: now - 1000, got: now } }), { status: 200 }));
+    }
+    if (url.startsWith('/api/chart')) { const L = []; for (let i = 0; i < 60; i++) L.push([Date.parse('2026-12-28T14:35:00Z') + i * 60e3 * 5, 245 + Math.sin(i / 6) * 3 + i / 12]); return Promise.resolve(new Response(JSON.stringify({ points: L }))); }
+    return real(u, o);
+  };
+})();`;
+const SAVE = (cash, extra = {}) => JSON.stringify({ v: 1, cash, units: 100000, pos: {}, log: [], paidIn: 1e8, born: 1766600000000, ...extra });
+
+const dir = mkdtempSync(path.join(tmpdir(), 'fpgame-'));
+const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', '--no-sandbox', '--hide-scrollbars', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+const wsUrl = await new Promise((ok, no) => { let b = ''; chrome.stderr.on('data', (d) => { b += d; const m = b.match(/ws:\/\/\S+/); if (m) ok(m[0]); }); setTimeout(() => no(new Error('크롬이 켜지지 않아요')), 20000).unref(); });
+const ws = new WebSocket(wsUrl); await new Promise((r) => { ws.onopen = r; });
+let id = 0; const wait = new Map(), onEvent = new Map();
+ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) { const w = wait.get(m.id); wait.delete(m.id); if (m.error) w?.no(new Error(m.error.message)); else w?.ok(m.result); } else onEvent.get(m.sessionId)?.(m); };
+const send = (method, params = {}, sessionId) => new Promise((ok, no) => { const i = ++id; wait.set(i, { ok, no }); ws.send(JSON.stringify({ id: i, method, params, sessionId })); setTimeout(() => { if (wait.delete(i)) no(new Error('응답 없음: ' + method)); }, 25000).unref(); });
+const problems = new Map(), report = (kind, text, where) => { const k = `${kind} · ${text}`; if (!problems.has(k)) problems.set(k, new Set()); problems.get(k).add(where); };
+let views = 0;
+
+// part: story(이야기·검색) · trade(거래·닫힌 장) · keep(보유·도구·다른 메뉴) · level(칭호) · pause(가려지면 멈춤) — 서로 독립이라 창을 나눠 동시에 돈다
+async function run(width, lang, part) {
+  const { browserContextId } = await send('Target.createBrowserContext');
+  const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
+  const { sessionId: s } = await send('Target.attachToTarget', { targetId, flatten: true });
+  let where = `${part}/${width}/${lang}`;
+  onEvent.set(s, (m) => {
+    const p = m.params;
+    if (m.method === 'Runtime.exceptionThrown') report('화면 오류', (p.exceptionDetails.exception?.description || p.exceptionDetails.text).split('\n').slice(0, 2).join(' ').slice(0, 220), where);
+    if (m.method === 'Log.entryAdded' && /Content Security|TrustedHTML|Refused/i.test(p.entry.text)) report('보안 설정에 막힘', p.entry.text.slice(0, 200), where);
+    if (m.method === 'Network.responseReceived' && p.response.status >= 400) report('자료 요청 실패', `${p.response.status} ${p.response.url.replace(BASE, '')}`, where);
+  });
+  await Promise.all(['Page', 'Runtime', 'Network', 'Log'].map((d) => send(d + '.enable', {}, s)));
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: MOCK }, s);
+  await send('Emulation.setDeviceMetricsOverride', { width, height: width === 360 ? 640 : width < 700 ? 844 : 860, deviceScaleFactor: SCALE, mobile: width < 700 }, s);
+  const ev = async (x) => { const r = await send('Runtime.evaluate', { expression: x, returnByValue: true, awaitPromise: true, userGesture: true }, s); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
+  const until = async (x, what, n = 60) => { for (let i = 0; i < n; i++) { if (await ev(`!!(${x})`)) return true; await sleep(150); } report('기다려도 안 됨', what, where); return false; };
+  const click = (sel) => ev(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b) throw new Error('없는 단추: ' + ${JSON.stringify(sel)}); b.click(); })()`);
+  const ok = async (x, what) => { if (!(await ev(`!!(${x})`))) report('동작이 다름', what, where); };
+  const go = async (saved, q = '') => { await ev(`localStorage.clear(); ${saved ? `localStorage.setItem('fpg.save.v1', ${JSON.stringify(saved)})` : ''}`).catch(() => {}); await send('Page.navigate', { url: `${BASE}/game?lang=${lang}${q}` }, s); await sleep(400); await until(`document.querySelector('#panel button') && document.querySelector('#art .scene')`, '게임 화면'); };
+  const look = async (name) => {
+    where = `${name}/${width}/${lang}`; views++;
+    await sleep(500);
+    const r = await ev(`(() => { const W = innerWidth, vis = (e) => { const c = getComputedStyle(e), b = e.getBoundingClientRect(); return b.width && b.height && c.visibility !== 'hidden' && !e.closest('.sr'); }, nm = (e) => (e.id || e.className || e.tagName) + ' ' + (e.textContent || '').trim().slice(0, 40);
+      const all = [...document.querySelectorAll('#game *, dialog[open] *')].filter((e) => !e.closest('svg') && vis(e)), txt = all.filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim()));
+      return { over: document.documentElement.scrollWidth - document.documentElement.clientWidth, wide: all.filter((e) => !e.closest('.fx,.band') && e.getBoundingClientRect().right > W + 1).slice(0, 3).map(nm),
+        clip: txt.filter((e) => e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline').slice(0, 3).map(nm), small: txt.filter((e) => parseFloat(getComputedStyle(e).fontSize) < 14).slice(0, 3).map(nm), bad: txt.filter((e) => /NaN|undefined|Infinity|\\[object|\\{\\w\\}|(^|\\s)(block|why|kinds|menu)\\.\\w/.test(e.textContent)).slice(0, 3).map(nm),
+        ko: ${lang === 'en'} ? txt.filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && /[가-힣]/.test(n.nodeValue)) && e.textContent !== '한국어').slice(0, 5).map(nm) : [], tap: all.filter((e) => e.matches('button,a,input,summary') && Math.round(e.getBoundingClientRect().height) < 44).slice(0, 4).map(nm) }; })()`);
+    if (r.over > 0) report('가로로 넘침', `${r.over}px ${r.wide.join(' | ')}`, where);
+    for (const [k, t] of [['wide', '오른쪽 밖으로 나감'], ['clip', '글자가 칸보다 김'], ['small', '14px보다 작은 글씨'], ['bad', '이상한 값'], ['ko', '영어 화면에 한글'], ['tap', '누르는 칸이 작음']]) r[k].forEach((x) => report(t, x, where));
+    for (const x of (await ev(WRAP)) || []) report('단어 가운데 줄바꿈', x, where);
+    if (SHOTS) { const full = width < 700, h = full ? Math.max(await ev('document.documentElement.scrollHeight'), 640) : 860; if (full) { await send('Emulation.setDeviceMetricsOverride', { width, height: Math.min(h, 2200), deviceScaleFactor: SCALE, mobile: true }, s); await sleep(200); }
+      const { data } = await send('Page.captureScreenshot', { format: 'png' }, s); writeFileSync(path.join(SHOTS, `${name}_${width}_${lang}.png`), Buffer.from(data, 'base64'));
+      if (full) await send('Emulation.setDeviceMetricsOverride', { width, height: width === 360 ? 640 : 844, deviceScaleFactor: SCALE, mobile: true }, s); }
+  };
+  try {
+    await send('Page.navigate', { url: `${BASE}/game?lang=${lang}` }, s); await until(`document.querySelector('#panel button')`, '첫 화면'); // 저장값을 넣으려면 먼저 이 주소에 있어야 한다
+    const type = (q) => ev(`(() => { const i = document.getElementById('find'); i.value = ${JSON.stringify(q)}; i.dispatchEvent(new Event('input')); })()`);
+    if (part === 'story') {
+    await go(null); await until(`!document.querySelector('.talking')`, '첫 대사'); await look('01-title');
+    await click('#panel .go'); await sleep(300); await click('#panel .go'); await click('#panel .go'); await click('#panel .go'); await click('#panel .go'); await until(`document.querySelector('.guest-in')`, '부장님 등장'); await sleep(2600); await look('02-boss');
+    for (let i = 0; i < 9 && !(await ev(`!!document.querySelector('#menu [aria-current]')`)); i++) { await click('#panel .go'); await sleep(120); } await until(`document.querySelector('#menu [aria-current]')`, '게임 시작'); await sleep(1500); await look('03-home');
+    // 검색
+    await click('#panel .go'); await until(`document.querySelectorAll('.item').length >= 5 && !/…/.test(document.querySelector('.item .n').textContent)`, '예시 종목과 가격'); await look('04-search');
+    await type(lang === 'en' ? 'apple' : '애플'); await until(`[...document.querySelectorAll('.item')].slice(0, 2).some((x) => /AAPL/.test(x.textContent))`, '애플 검색'); await look('05-result');
+    await type('<img src=x onerror=alert(1)>'); await until(`document.querySelector('.stop')`, '없는 종목 안내'); await sleep(900); await ok(`!document.querySelector('#panel img')`, '검색어가 글자로만 들어가야 함'); await look('06-none');
+    }
+    // 사기 → 칭호 상승 → 팔기 → 닫힌 장
+    if (part === 'trade') {
+    await go(SAVE(1e8)); await ev(`document.querySelectorAll('#menu button')[1].click()`); await until(`document.getElementById('find')`, '검색 칸');
+    await type('AAPL'); await until(`[...document.querySelectorAll('.item')].some((x) => /AAPL/.test(x.textContent))`, 'AAPL 검색'); await ev(`[...document.querySelectorAll('.item')].find((x) => / AAPL ·|^AAPL|AAPL ·/.test(x.textContent)).click()`);
+    await until(`document.querySelector('.badge.live')`, '실시간 표시'); await sleep(900); await look('07-stock');
+    await ev(`(() => { const r = document.getElementById('share'); r.value = 95; r.dispatchEvent(new Event('input')); })()`); await sleep(1800); await ok(`document.querySelector('.scene.sweating')`, '90% 넘으면 땀'); await look('08-sweat');
+    await ev(`document.querySelectorAll('.quick button')[3].click()`); await sleep(200); await click('.card > .btn.go'); await until(`document.querySelector('.own') && !document.querySelector('.own').hidden`, '사기'); await sleep(400); await ok(`JSON.parse(localStorage.getItem('fpg.save.v1')).cash === 0`, '전부 사면 현금 0'); await look('09-bought');
+    // 60% 오르면 칭호 상승
+    await ev(`__m.px.AAPL = 400`); await until(`document.querySelector('.band.on')`, '칭호 상승 띠', 100); await sleep(350); await look('10-levelup');
+    await ev(`document.querySelector('[data-side="sell"]').click()`); await sleep(1600); await look('11-sell');
+    await click('.card > .sellgo'); await until(`document.querySelector('.own').hidden`, '전부 팔기'); await ok(`Object.keys(JSON.parse(localStorage.getItem('fpg.save.v1')).pos).length === 0`, '전부 팔면 남는 주식 없음');
+    // 닫힌 장
+    await ev(`__m.at = Date.parse('2026-12-26T05:00:00Z'); __m.open = false; __m.ext = true`); await until(`document.querySelector('.badge.shut')`, '장 마감 표시', 100); await sleep(600); await ok(`document.querySelector('.card > .btn.go').disabled`, '닫힌 장에는 못 사게'); await look('12-closed');
+    }
+    // 화면이 가려지면 멈춤
+    if (part === 'pause') {
+    await go(SAVE(1e8)); await ev(`document.querySelectorAll('#menu button')[1].click()`); await until(`document.querySelector('.item')`, '예시 종목'); await ev(`[...document.querySelectorAll('.item')].find((x) => /AAPL/.test(x.textContent)).click()`); await until(`document.querySelector('.badge.live')`, '실시간 표시');
+    { const a = await ev('__m.calls'); await sleep(11500); if ((await ev('__m.calls')) <= a) report('동작이 다름', '10초가 지나도 새 가격을 받지 않음', where); }
+    await ev(`Object.defineProperty(document, 'hidden', { get: () => true, configurable: true })`); const c1 = await ev('__m.calls'); await sleep(11500); const c2 = await ev('__m.calls'); if (c1 !== c2) report('동작이 다름', '화면이 가려져도 시세를 받음', where);
+    }
+    // 보유·기록·도구
+    if (part === 'keep') {
+    const L = Date.parse('2026-12-28T15:00:00Z');
+    await go(SAVE(23456789, { pos: { 'SOXL': { n: 'Direxion Daily Semiconductor Bull 3X Shares', q: 5000, cost: 3e8, last: 58000 }, '005930.KS': { n: '삼성전자', q: 1234.567, cost: 9e7, last: 80000 }, 'AAPL': { n: 'Apple Inc.', q: 100.1234, cost: 4e7, last: 362500 } }, log: [{ t: L, k: 'sell', s: 'NVDA', n: 'NVIDIA', q: 12.5, p: 180, a: 3259237, f: 3262, g: -120000 }, { t: L - 9e5, k: 'pay', a: 5e6 }, { t: L - 9e6, k: 'buy', s: '005930.KS', n: '삼성전자', q: 1234.567, p: 80000, a: 9e7, f: 89910 }] }));
+    await ev(`document.querySelectorAll('details').forEach((d) => { d.open = true; })`); await until(`!/…/.test(document.querySelector('.item .n').textContent)`, '보유 가격'); if (lang === 'en') await until(`!/삼성/.test(document.getElementById('panel').textContent)`, '한국 종목의 영어 이름', 80); await look('13-holding');
+    const before = await ev(`document.getElementById('h-ret').textContent`); await ev(`[...document.querySelectorAll('details .btn')][0].click()`); await sleep(700); const after = await ev(`document.getElementById('h-ret').textContent`); if (before !== after) report('동작이 다름', `월급 뒤 수익률이 바뀜 ${before}→${after}`, where);
+    await ev(`[...document.querySelectorAll('details .btn')].at(-1).click()`); await sleep(1000); await look('14-reset'); await ev(`document.querySelector('dialog .btn').click()`);
+    await ev(`document.querySelectorAll('#menu button')[2].click()`); await sleep(900); await look('15-cal'); await ev(`document.querySelectorAll('#menu button')[3].click()`); await sleep(900); await look('16-rank');
+    }
+    if (part === 'level') for (const [i, c] of [[1, 1.6e8], [2, 4e8], [3, 9e8], [4, 2.1e9]]) { await go(SAVE(c)); await sleep(1700); await look('2' + i + '-level'); }
+  } catch (e) { report('점검 중 멈춤', String(e.message).split('\n')[0].slice(0, 200), where); }
+  onEvent.delete(s); await send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
+}
+const t0 = Date.now();
+await Promise.all(WIDTHS.flatMap((w) => LANGS.flatMap((l) => ['story', 'trade', 'keep', 'level'].map((p) => run(w, l, p)))).concat(run(390, 'ko', 'pause')));
+console.log(`\n게임 ${BASE}/game · 화면 ${views}개 점검(${Math.round((Date.now() - t0) / 1000)}초) · 문제 ${problems.size}가지`);
+for (const [k, w] of [...problems].sort()) console.log(`- ${k}\n    ${[...w].slice(0, 4).join(', ')}${w.size > 4 ? ` 외 ${w.size - 4}곳` : ''}`);
+ws.close(); chrome.kill(); await sleep(400);
+try { rmSync(dir, { recursive: true, force: true }); } catch { /* 크롬이 아직 쥐고 있으면 그대로 둔다 */ }
+if (process.env.GITHUB_ACTIONS && problems.size) console.log(`::notice title=게임 화면 점검::${[...problems.keys()].join('%0A').slice(0, 3000)}`);
+process.exit(problems.size || !views ? 1 : 0);

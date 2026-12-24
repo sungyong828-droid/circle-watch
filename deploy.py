@@ -177,6 +177,7 @@ def main():
 
 
 def deploy(target):
+    os.environ['FP_LAB'] = '1' if target == 'test' else '0'  # 게임 칭호 미리 보기(/game-lab)는 테스트 사이트에만
     run([sys.executable, 'build.py'])
     ver = head()
     if target == 'prod':

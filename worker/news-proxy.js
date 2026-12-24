@@ -175,7 +175,7 @@ const SYM_RE = /^[A-Z]{1,5}(\.[A-Z])?$/;
 // 한국 종목: 종목코드.KS(코스피) / .KQ(코스닥) — Yahoo 표기와 같다
 const KR_RE = /^[0-9A-Z]{6}\.(KS|KQ)$/;
 const symOk = (s) => SYM_RE.test(s) || KR_RE.test(s);
-const yahooSym = (s) => (KR_RE.test(s) ? s : s.replace('.', '-')); // BRK.B → BRK-B, 005930.KS 는 그대로
+export const yahooSym = (s) => (KR_RE.test(s) ? s : s.replace('.', '-')); // BRK.B → BRK-B, 005930.KS 는 그대로
 const pickSym = (url) => { const s = (url.searchParams.get('s') || 'CRCL').toUpperCase(); return symOk(s) ? s : 'CRCL'; };
 const reEsc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -206,7 +206,7 @@ async function naverBasic(sym) {
   if (!r.ok) throw new Error('naver ' + r.status);
   return r.json();
 }
-const krNum = (s) => { const n = parseFloat(String(s ?? '').replace(/,/g, '')); return isFinite(n) ? n : null; };
+export const krNum = (s) => { const n = parseFloat(String(s ?? '').replace(/,/g, '')); return isFinite(n) ? n : null; };
 // 실시간 시세(여러 종목 한 번에) — 장 마감 뒤에는 넥스트레이드(NXT) 시간외 가격도 함께
 export async function buildKrQuote(syms) {
   const codes = syms.map((s) => s.slice(0, 6));
@@ -1566,7 +1566,7 @@ async function nasdaqQuote(sym, cls) {
   };
 }
 
-async function usdKrw() {
+export async function usdKrw() {
   try {
     const r = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/KRW=X?interval=1m&range=1d', { headers: { 'user-agent': BROWSER_UA }, signal: AbortSignal.timeout(6000) });
     if (!r.ok) throw new Error('yahoo ' + r.status);

@@ -1,0 +1,14 @@
+body.lab { background: #2a1840; color: #fff; padding: 16px; overflow: auto; height: auto; }
+.lab h1 { font-size: 26px; margin: 0 0 4px; font-weight: 400; }
+.lab p { margin: 0 0 14px; font-size: 15px; color: #d9cdea; }
+.lab .bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.lab .bar button { font: inherit; font-size: 15px; min-height: 44px; padding: 6px 14px; border: 0; border-radius: 12px; background: #4a3470; color: #fff; cursor: pointer; }
+.lab .bar button[aria-pressed="true"] { background: #ffc93c; color: #33204d; }
+.lab .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px; }
+.lab figure { margin: 0; border-radius: 20px; overflow: hidden; background: #3b2660; }
+.lab figure .scene { display: block; width: 100%; height: auto; aspect-ratio: 400 / 340; }
+.lab figcaption { padding: 10px 14px 12px; font-size: 18px; }
+.lab figcaption small { display: block; font-size: 14px; color: #cdbfe2; }
+.lab .cast { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; margin-top: 18px; }
+.lab .cast div { background: #f3ecfb; color: #33204d; border-radius: 16px; text-align: center; padding: 8px 4px 10px; font-size: 14px; }
+.lab .cast svg { width: 100%; height: auto; display: block; }

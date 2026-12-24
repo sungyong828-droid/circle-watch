@@ -11,6 +11,8 @@
 
 <!-- 다음 실제 배포에 들어갈 변경을 여기에 적는다. 비워 두면 커밋 제목으로 채운다. -->
 
+- 새 화면 '파이어 생존기'(/game): 가상의 1억원으로 실제 미국·한국 주식과 ETF를 사고팔아 20억원을 모으는 모의투자 게임 연습판. 총자산에 따라 칭호·옷·장소가 바뀌고, 기록은 휴대폰 브라우저에만 저장 <!-- EN New: 'FIRE Survivor' (/game), a practice version of a pretend trading game. Start with a pretend ₩100M, trade real US and Korean stocks and ETFs, and aim for ₩2B. Your title, outfit and scene change with your total assets, and progress is saved only in your browser. -->
+
 ## v2026.12.24-2 — 2026-12-24
 
 [이 버전 보기](https://f5efad5a.my-fire-portfolio.pages.dev) · 커밋 `dac39b5`
