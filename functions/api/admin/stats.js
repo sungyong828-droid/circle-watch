@@ -3,6 +3,7 @@
 // ?vid=… 를 주면 그 기기의 기록·제외 여부도 함께 돌려준다(관리자 화면의 '이 기기' 설명용).
 import { denyUnlessAdmin, json, kstDay, VID_RE, LOCK_FAILS, LOCK_MS } from '../../../worker/admin-auth.js';
 import { USE_BITS } from '../../../worker/use-bits.js';
+import { makePageviews, noPageviews } from '../../../worker/stats-schema.js';
 
 const WN = USE_BITS.indexOf('whatsnew'), WN_SEEN = USE_BITS.indexOf('wnseen');
 
@@ -43,10 +44,11 @@ export async function onRequestGet({ request, env }) {
     q(`SELECT sym, COUNT(*) AS n, SUM(day >= ?1) AS week FROM picks WHERE ${EX} GROUP BY sym ORDER BY n DESC, sym LIMIT 30`, from7),
     q(`SELECT COUNT(DISTINCT vid) AS n FROM picks WHERE ${EX}`),
   ]).catch(() => [[], [], [], []]);
-  // 소개·검색용 페이지 조회(최근 30일 · 페이지 × 날짜) — 기기 수 · 조회수 · 그날 처음 온 기기 수. 표를 만들기 전(migrate-6)이면 빈 목록
+  // 소개·검색용 페이지 조회(최근 30일 · 페이지 × 날짜) — 기기 수 · 조회수 · 그날 처음 온 기기 수. 표가 없으면 빈 표를 만들고 빈 목록
   const pages = await q(`SELECT p.page, p.day, COUNT(*) AS devices, SUM(p.views) AS views, SUM(COALESCE(v.is_new, 0)) AS newbies
      FROM pageviews p LEFT JOIN visits v ON v.day = p.day AND v.vid = p.vid
-     WHERE p.day >= ?1 AND p.vid NOT IN (SELECT vid FROM excluded) GROUP BY p.page, p.day ORDER BY p.day`, from30).catch(() => null);
+     WHERE p.day >= ?1 AND p.vid NOT IN (SELECT vid FROM excluded) GROUP BY p.page, p.day ORDER BY p.day`, from30)
+    .catch(async (e) => { if (!noPageviews(e)) return null; await makePageviews(env.STATS); return []; }).catch(() => null);
   // 많이 쓰는 화면·기능(최근 7일 · 기기 × 날 수): 비트 조합별로 받아 여기서 푼다
   const useRows = await q(`SELECT used, COUNT(*) AS n FROM visits WHERE day >= ?1 AND used > 0 AND ${EX} GROUP BY used`, from7).catch(() => []);
   const uses = USE_BITS.map((k, i) => ({ k, n: useRows.reduce((a, r) => a + (((r.used >> i) & 1) ? r.n : 0), 0) })).filter((x) => x.n).sort((a, b) => b.n - a.n);

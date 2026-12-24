@@ -6,6 +6,8 @@
 //   ?k=e&m=메시지 — 화면 오류(관리자 페이지의 '화면 오류'에 모아 보임)
 //   ?k=w&s=AAPL,MSTY — 관심 종목에 새로 추가한 티커 이름(인기 종목 순위용 · 수량·금액은 없음). 목록에서 빠진 티커는 지운다
 // 소개·검색용 페이지(assets/landing.js)는 방문 기록에 &p=페이지 이름을 붙인다 → pageviews(하루 × 페이지 × 기기 조회수)
+import { makePageviews, noPageviews } from '../../worker/stats-schema.js';
+
 const VID_RE = /^[a-z0-9]{16,40}$/;
 const BOT_RE = /bot|crawl|spider|slurp|preview|facebookexternalhit|headless|lighthouse|monitor|yeti|daumoa|inspectiontool/i;
 const PER_IP_DEVICES = 30; // 한 IP에서 하루에 새로 세는 기기 수 상한(무작위 ID로 숫자 부풀리기 방지 · 회사·통신사 공용 IP는 넉넉히)
@@ -87,11 +89,12 @@ export async function onRequestGet({ request, env }) {
     ).bind(day, vid, now, isNew, ref || null, country, device, iph, lang, fromPage).run();
     // 페이지별 조회수: 위에서 기록된(IP 상한에 걸리지 않은) 기기만. 따로 실행해서 표가 없어도 방문 기록은 남는다
     if (fromPage) {
-      await db.prepare(
+      const add = () => db.prepare(
         `INSERT INTO pageviews (day, page, vid, views)
          SELECT ?1, ?2, ?3, 1 WHERE EXISTS (SELECT 1 FROM visits WHERE day = ?1 AND vid = ?3)
          ON CONFLICT(day, page, vid) DO UPDATE SET views = MIN(views + 1, 500)`,
-      ).bind(day, page, vid).run().catch(() => {});
+      ).bind(day, page, vid).run();
+      await add().catch(async (e) => { if (noPageviews(e)) { await makePageviews(db); await add(); } }).catch(() => {});
     }
   } catch {}
   return done;
