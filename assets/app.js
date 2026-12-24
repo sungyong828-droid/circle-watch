@@ -10671,6 +10671,7 @@ ${what.join(' · ')}
   renderDemoBar();
   syncHeldToWatch(true);
   applyHomeLayout();
+  renderGameIn();
   state.flowRange = loadPref('flowRange', '3y');
   try { renderFlowCard(); } catch (e) { console.error(e); }
   try { renderGurus(); wantGurus(); } catch (e) { console.error(e); }
