@@ -2753,27 +2753,6 @@
       d.series = { usdc: keep(j.usdc, d.series?.usdc), eurc: newer(j.eurc, d.series?.eurc), usyc: newer(j.usyc, d.series?.usyc), total: d.series?.total };
     },
     async facts() { state.facts = await getJ(`${NEWS_API}/facts`, 15000); }, // FAA %·보호예수 공시 자동 확인 결과
-    async rates(d) { // 미 재무부 13주 국채 금리
-      const now = new Date();
-      const years = now.getUTCMonth() < 3 ? [now.getUTCFullYear() - 1, now.getUTCFullYear()] : [now.getUTCFullYear()];
-      const rows = [];
-      for (const y of years) {
-        const r = await fetch(`https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/${y}/all?type=daily_treasury_bill_rates&field_tdr_date_value=${y}&page&_format=csv`, { signal: AbortSignal.timeout(15000) });
-        if (!r.ok) throw new Error('treasury ' + r.status);
-        const lines = (await r.text()).trim().split(/\r?\n/);
-        const col = lines[0].split(',').map((h) => h.replace(/"/g, '')).indexOf('13 WEEKS COUPON EQUIVALENT');
-        for (const l of lines.slice(1)) {
-          const c = l.split(','), [m, dd, yy] = c[0].split('/'), v = parseFloat(c[col]);
-          if (isFinite(v)) rows.push([`${yy}-${m}-${dd}`, v / 100]);
-        }
-      }
-      rows.sort((a, b) => a[0].localeCompare(b[0]));
-      if (rows.length) {
-        const H = new Map((d.rates?.hist || []).map((p) => [p[0], p[1]]));
-        for (const p of rows) H.set(p[0], p[1]);
-        d.rates = { tenor: '13주', latest: rows.at(-1), daily: rows.slice(-90), hist: [...H].sort((a, b) => a[0].localeCompare(b[0])) };
-      }
-    },
     async short(d, L) { // FINRA 일별 공매도: 서버에 없는 최근 거래일만 추가로 받는다
       const S = d.short;
       if (!S?.daily?.length) return;
@@ -3022,7 +3001,7 @@
       L.cctpNet = totalIn - totalOut;
     },
   };
-  const SYNC_NAMES = { circle: '서클 유통량', cirbtc: 'cirBTC', stables: '스테이블코인', series: '공급량 추이', dex: 'DEX', tvl: 'TVL', lending: '대출', accounts: '활성 계정', activity: 'Arc 활동', cctp: 'CCTP', rates: '국채 금리', short: '공매도', filings: 'SEC 공시', news: '뉴스', earnings: '실적', quote: '주가·환율', faa: 'FAA 인증', sfacts: '보호예수 일정', facts: '자동 확인 자료', schart: '가격 차트', searn: '종목 실적', snews: '종목 뉴스', sfilings: '종목 공시', holders: '기관 보유', analyst: '애널리스트·내부자', options: '옵션 심리', sshort: '공매도', market: '시장 개요', mnews: '시장 뉴스' };
+  const SYNC_NAMES = { circle: '서클 유통량', cirbtc: 'cirBTC', stables: '스테이블코인', series: '공급량 추이', dex: 'DEX', tvl: 'TVL', lending: '대출', accounts: '활성 계정', activity: 'Arc 활동', cctp: 'CCTP', short: '공매도', filings: 'SEC 공시', news: '뉴스', earnings: '실적', quote: '주가·환율', faa: 'FAA 인증', sfacts: '보호예수 일정', facts: '자동 확인 자료', schart: '가격 차트', searn: '종목 실적', snews: '종목 뉴스', sfilings: '종목 공시', holders: '기관 보유', analyst: '애널리스트·내부자', options: '옵션 심리', sshort: '공매도', market: '시장 개요', mnews: '시장 뉴스' };
 
   // parts: 동기화할 항목 이름 목록
   // 항목마다 도착하는 대로 화면에 반영한다(느린 항목 하나 때문에 전체가 늦어지지 않게). quiet: 화면 갱신 없이 받아만 두기
@@ -9797,7 +9776,7 @@ ${what.join(' · ')}
     snapTimer = setTimeout(() => {
       if (!state.data) return;
       const snap = {
-        at: state.syncedAt || new Date().toISOString(), data: state.data, quote: state.quote, earnings: state.earnings,
+        at: state.syncedAt || new Date().toISOString(), data: state.data, quote: state.quote, krq: state.krq, earnings: state.earnings,
         holders: state.holders, analyst: state.analyst, options: state.options, market: state.market, mnews: state.mnews, faa: state.faa, spcx: state.spcx, facts: state.facts,
         st: Object.fromEntries(Object.entries(state.st).map(([k, x]) => [k, { earn: x.earn, news: x.news, short: x.short, chart: pickKeys(x.chart, ['1d', '1y']) }])),
         px: { t: px.t, mark: px.mark, oi: px.oi, klines: pickKeys(px.klines, ['1d']) },
@@ -9813,7 +9792,7 @@ ${what.join(' · ')}
     try {
       const S = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null');
       if (!S?.data || !(Date.now() - Date.parse(S.at) < 3 * 86400000)) return false;
-      state.data = S.data; fixArcTvl(state.data); state.quote = S.quote || null; state.earnings = S.earnings || null;
+      state.data = S.data; fixArcTvl(state.data); state.quote = S.quote || null; state.krq = S.krq || state.krq; state.earnings = S.earnings || null;
       state.holders = S.holders || {}; state.analyst = S.analyst || {}; state.options = S.options || {}; state.market = S.market || null; state.mnews = S.mnews || null; state.faa = S.faa || null; state.spcx = S.spcx || null; state.facts = S.facts || null;
       for (const [k, x] of Object.entries(S.st || {})) Object.assign(st(k), { earn: x.earn || null, news: x.news || null, short: x.short || null, chart: x.chart || {} });
       if (S.px) { px.t = S.px.t; px.mark = S.px.mark; px.oi = S.px.oi; Object.assign(px.klines, S.px.klines || {}); }
@@ -9901,14 +9880,15 @@ ${what.join(' · ')}
   }
   // kind: 'manual'(새로고침 버튼: 전 항목) · 'auto'(5분·화면 복귀: 무거운 대출 제외) · 'light'(1분: Circle·cirBTC)
   const freshSync = () => state.syncKind === 'manual' || state.syncKind === 'boot'; // 서버 저장값 대신 새로 받기
+  // 국채 금리는 따로 받지 않는다: 미 재무부가 다른 사이트의 브라우저 접속을 막아 매번 실패한다(2026-12-25 확인). 서버 수집값(state.data.rates)을 쓴다
   const SYNC_SETS = {
-    manual: ['market', 'feargreed', 'mnews', 'circle', 'cirbtc', 'stables', 'series', 'dex', 'tvl', 'lending', 'accounts', 'activity', 'cctp', 'rates', 'short', 'filings', 'news', 'earnings', 'quote'],
-    auto: ['market', 'feargreed', 'mnews', 'circle', 'cirbtc', 'stables', 'series', 'dex', 'tvl', 'accounts', 'activity', 'cctp', 'rates', 'short', 'filings', 'news', 'earnings', 'quote'],
+    manual: ['market', 'feargreed', 'mnews', 'circle', 'cirbtc', 'stables', 'series', 'dex', 'tvl', 'lending', 'accounts', 'activity', 'cctp', 'short', 'filings', 'news', 'earnings', 'quote'],
+    auto: ['market', 'feargreed', 'mnews', 'circle', 'cirbtc', 'stables', 'series', 'dex', 'tvl', 'accounts', 'activity', 'cctp', 'short', 'filings', 'news', 'earnings', 'quote'],
     light: ['circle', 'cirbtc', 'quote', 'market', 'mnews'],
   };
   // 처음 열 때: 느린 외부 사이트(DefiLlama·Arc 체인·미 재무부)는 서버가 15분마다 모아 둔 값(data.json)이 있으니 기다리지 않는다.
   // 핵심 항목(주가·서클·시장·뉴스·실적)만 받으면 '최신 값 받는 중'을 끝내고, 서버 값이 20분 넘게 묵었을 때만 느린 것들을 뒤에서 조용히 받는다.
-  const SLOW_PARTS = ['stables', 'cirbtc', 'dex', 'tvl', 'lending', 'accounts', 'activity', 'cctp', 'rates'];
+  const SLOW_PARTS = ['stables', 'cirbtc', 'dex', 'tvl', 'lending', 'accounts', 'activity', 'cctp'];
   SYNC_SETS.boot = SYNC_SETS.manual.filter((p) => !SLOW_PARTS.includes(p));
   function bootSlow() {
     const age = Date.now() - Date.parse(state.data?.updatedAt || 0);
