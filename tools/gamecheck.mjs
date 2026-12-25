@@ -10,7 +10,7 @@ import path from 'node:path';
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
 const BASE = (args[0] && !args[0].startsWith('--') ? args[0] : 'https://test.my-fire-portfolio.pages.dev').replace(/\/$/, '');
 const WIDTHS = opt('widths', '360,390,1280').split(',').map(Number), LANGS = opt('langs', 'ko,en').split(','), SHOTS = opt('shots', ''), SCALE = +opt('scale', '1');
-const REAL = args.includes('--real'), PARTS = opt('parts', 'story,trade,keep,level,rest,account,rank').split(',');
+const REAL = args.includes('--real'), PARTS = opt('parts', 'story,trade,keep,level,rest,account,rank,cal').split(',');
 if (REAL && !/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(BASE + '/')) { console.error('--real 은 내 컴퓨터의 확인용 서버에서만 쓸 수 있어요.'); process.exit(2); }
 const CHROME = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find((p) => p && existsSync(p));
 if (!CHROME) { console.error('크롬을 찾지 못했어요. CHROME_PATH 를 정해 주세요.'); process.exit(2); }
@@ -20,7 +20,7 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 // 가짜 시세: 2026-12-28(월) 한국장·12-29 미국장 시간으로 맞춘다. __m.px 로 가격을, __m.at 으로 시각을 바꾼다
 const MOCK = `(() => {
-  const real = window.fetch.bind(window), base = Date.parse('2026-12-28T15:00:00Z'), t0 = Date.now();
+  const real = window.fetch.bind(window), base = +sessionStorage.getItem('__at') || Date.parse('2026-12-28T15:00:00Z'), t0 = Date.now();
   const m = (window.__m = { at: base, calls: 0, px: { 'AAPL': 250, 'SOXL': 40, 'NVDA': 180, '005930.KS': 80000, '000660.KS': 300000, 'TSLA': 400, 'SCHD': 28, 'QQQ': 600 }, open: true });
   window.fetch = (u, o) => {
     const url = String(u);
@@ -41,13 +41,23 @@ const MOCK = `(() => {
       if (m.board === 'first') top[0] = [me.near[0], ...top[0].slice(0, 9).map((x) => [x[0] + 1, ...x.slice(1)])];
       return new Response(JSON.stringify({ ok: true, at: m.board === 'first' ? now - 3 * 36e5 : now - 4 * 60e3, season: m.board === 'first' ? 1 : 0, n: [12345, 131], top, me }));
     });
-    const act = ${REAL} ? null : ['me', 'join', 'login', 'logout', 'code', 'order'].find((a) => url === '/api/game/' + a);
+    const act = ${REAL} ? null : ['me', 'join', 'login', 'logout', 'code', 'order', 'event', 'cal'].find((a) => url === '/api/game/' + a);
     if (act) return (async () => {
-      const C = await import('/assets/game-core.js'), b = o?.body ? JSON.parse(o.body) : {}, now = m.at + (Date.now() - t0), out = (x) => new Response(JSON.stringify(x)), K = '__acc', A = JSON.parse(sessionStorage.getItem(K) || 'null'), keep = (x) => sessionStorage.setItem(K, JSON.stringify(x)), pub = (x) => ({ nick: x.nick, league: 0, state: x.state });
+      const C = await import('/assets/game-core.js'), b = o?.body ? JSON.parse(o.body) : {}, now = m.at + (Date.now() - t0), out = (x) => new Response(JSON.stringify(x)), K = '__acc', A = JSON.parse(sessionStorage.getItem(K) || 'null'), keep = (x) => sessionStorage.setItem(K, JSON.stringify(x)), pub = (x) => ({ nick: x.nick, league: 0, tries: 1, state: x.state });
       await new Promise((r) => setTimeout(r, 250));
       if (act === 'join') { if (b.nick === 'taken') return out({ ok: false, why: 'taken' }); const x = { nick: b.nick, in: true, code: 'FIRE-7K2M-91QX-4DWT'.replace('1', '3'), state: C.newGame(C.CONFIG, now) }; keep(x); return out({ ok: true, code: x.code, me: pub(x) }); }
       if (act === 'login') { if (!A || b.code.toUpperCase() !== A.code) return out({ ok: false, why: 'nocode' }); keep({ ...A, in: true }); return out({ ok: true, me: pub(A) }); }
+      const L = await import('/assets/game-life.js'), X = [['2027-01-16', 'friend'], ['2027-02-14', 'mom'], ['2027-03-09', 'boss']], day = L.kstDay(now), CN = JSON.parse(sessionStorage.getItem('__n') || '{"rent@2027-01-01":[812,341,81],"friend@2027-01-16":[9120,204,1377]}');
+      if (act === 'cal') return m.calFail ? new Response('x', { status: 500 }) : out({ ok: true, today: day, season: day < '2027-01-01' ? 0 : 1, left: 90, lab: true, x: X.map(([d, k]) => (d <= day ? { d, k } : { d })), n: Object.fromEntries(Object.entries(CN).filter(([k]) => k.split('@')[1] <= day)) });
       if (!A?.in) return out({ ok: false, why: 'auth' });
+      if (act === 'event') {
+        const V = { q: { AAPL: { p: m.px.AAPL, cur: 'USD' } }, fx: 1450 }, a = L.parse(b.id).a; let st = A.state, more = {}, y;
+        if (b.how === 'sell') { const p = m.px[b.sym], qty = L.sellQty(st, b.sym, a - st.cash, p * 1450), z = C.sell(st, { sym: b.sym, ratio: Math.min(1, qty / st.pos[b.sym].q), quote: { p, cur: 'USD', t: now, got: now, open: true }, fx: { r: 1450, t: now }, clock: { now, open: true } }); if (!z.ok) return out({ ok: false, why: z.why, me: pub(A) }); st = z.state; more.sold = { sym: b.sym, qty: z.qty, price: z.price, gross: z.gross, gain: z.gain }; }
+        y = b.how === 'no' ? L.refuse(st, b.id) : L.pay(st, b.id, V, now, { o: b.how === 'sell' ? 1 : 0 }); if (!y.ok) return out({ ok: false, why: y.why, me: pub(A) });
+        const c = (CN[b.id] || [0, 0, 0]).slice(); c[b.how === 'no' ? 2 : b.how === 'sell' ? 1 : 0]++; sessionStorage.setItem('__n', JSON.stringify({ ...CN, [b.id]: c })); keep({ ...A, state: y.state });
+        return out({ ok: true, ...more, paid: b.how !== 'no', more: false, tag: !!y.tag, bust: !!y.bust, n: c, me: { ...pub(A), state: y.state }, news: [] });
+      }
+      if (act === 'me') { const z = L.settle(A.state, now, (d) => X.find((v) => v[0] === d)?.[1] || null, { q: {}, fx: 1450 }); keep({ ...A, state: z.state }); return out({ ok: true, me: { ...pub(A), state: z.state }, news: z.news }); }
       if (act === 'logout') { keep({ ...A, in: false }); return out({ ok: true }); }
       if (act === 'code') { keep({ ...A, code: 'FIRE-WWWW-MMMM-QQQQ' }); return out({ ok: true, code: 'FIRE-WWWW-MMMM-QQQQ' }); }
       if (act === 'order') { m.orders = (m.orders || 0) + 1; const p = m.px[b.sym] ?? 10, q = { p, prev: p * 0.985, cur: 'USD', t: now - 1500, got: now, open: m.open, rt: true, name: b.sym }, fx = { r: 1450, t: now - 1000, got: now }, x = C[b.side](A.state, { ...b, name: b.sym, quote: q, fx, clock: { now, open: m.open } }); if (!x.ok) return out({ ok: false, why: x.why, q, fx, me: pub(A) }); keep({ ...A, state: x.state }); return out({ ok: true, r: { side: b.side, amount: b.amount, qty: x.qty, gross: x.gross, gain: x.gain, price: x.price }, q, fx, me: pub({ ...A, state: x.state }) }); }
@@ -167,6 +177,24 @@ async function run(width, lang, part) {
     await ev(`document.querySelectorAll('.seg button')[1].click()`); await sleep(1200); await look('41-comeback');
     await open('first', true); await until(`document.querySelector('.rk-me')`, '1등'); await sleep(1500); await look('42-first'); await open('soon', true); await until(`document.querySelector('.rk-l')`, '계산 중'); await sleep(900); await look('43-soon');
     await open('empty'); await until(`document.querySelector('.seg')`, '빈 순위'); await sleep(900); await ok(`!document.querySelector('#podium')`, '아무도 없으면 시상대 없음'); await look('44-empty');
+    }
+    // 달력: 구경만 하는 사람 · 월세 내기 · 팔아서 내기 · 모른 척하기 · 비밀 일정 · 월급 · 파산 → 새 아이디
+    if (part === 'cal') {
+    const nick = lang === 'en' ? 'QuitDreamr' : '퇴사꿈나무열글자야', id = 'rent@2027-01-01', press = (t) => ev(`(() => { const b = [...document.querySelectorAll('#panel button')].find((x) => ${t}.test(x.textContent)); if (!b) throw new Error('없는 단추: ' + ${JSON.stringify(t)}); b.click(); })()`), life = () => ev(`JSON.parse(localStorage.getItem('fpg.rank.v1')).state`), day = (d) => ev(`document.querySelector('[data-f="${d}"]').click()`);
+    const enter = async (at, st, lf) => { const S = { ...JSON.parse(SAVE(1e8)), ...st, ...(lf ? { life: { upto: '2026-12-31', todo: [], rep: 100, tag: 0, did: {}, ...lf } } : {}) }, m = { nick, league: 0, base: 1000, state: S };
+      await ev(`localStorage.clear(); sessionStorage.clear(); sessionStorage.setItem('__at', '${Date.parse(at)}'); ${lf ? `localStorage.setItem('fpg.rank.v1', ${JSON.stringify(JSON.stringify(m))}); sessionStorage.setItem('__acc', ${JSON.stringify(JSON.stringify({ nick, in: true, code: 'x', state: S }))})` : `localStorage.setItem('fpg.save.v1', ${JSON.stringify(SAVE(1e8))})`}`); await send('Page.navigate', { url: `${BASE}/game?lang=${lang}` }, s); await sleep(500); await until(`document.querySelector('.rk-home, .mine, .acc')`, '게임 홈'); };
+    const open = async () => { await ev(`document.querySelectorAll('#menu button')[2].click()`); await until(`document.querySelector('#cl-detail')`, '달력'); await sleep(900); };
+    await enter('2027-01-20T12:00:00+09:00'); await open(); await ok(`!document.querySelector('.cl-st') && document.querySelector('.card .go')`, '참가 안내'); await day('2027-01-16'); await sleep(1200); await ok(`document.querySelectorAll('.cl-bars > div').length === 3 && !document.querySelector('.cl-opt')`, '구경하는 사람에게는 고르는 단추가 없어야 함'); await look('50-guest');
+    await enter('2027-01-04T11:00:00+09:00', {}, {}); await until(`document.querySelector('.cl-home')`, '홈의 할 일'); await look('51-home'); await ev(`document.querySelector('.cl-home').click()`); await until(`document.querySelector('.cl-opt') && document.querySelector('.guest-in')`, '집주인'); await sleep(2200); await look('52-rent'); await ok(`!document.querySelector('.cl-bars')`, '고르기 전에는 다른 사람 선택을 숨김');
+    await press('/주식 팔아서|Sell stock/'); await sleep(200); await ok(`!document.querySelector('.cl-pick')`, '현금이 있으면 팔지 않음'); await press('/현금 300|Pay ₩3/'); await until(`document.querySelector('.cl-bars .mine')`, '낸 뒤 모두의 선택'); await sleep(1600); { const x = await life(); if (x.cash !== 97e6 || x.life.todo.length) report('동작이 다름', '월세 300만원이 나가야 함', where); } await look('53-paid');
+    await day('2027-01-16'); await sleep(200); await ok(`!document.querySelector('.cl-bars') && !/결혼|wedding/i.test(document.getElementById('panel').textContent)`, '비밀 일정은 내용이 보이지 않아야 함'); await look('54-secret'); await day('2027-01-25'); await look('55-pay'); await ev(`document.querySelector('[data-f="m1"]').click()`); await sleep(400); await look('56-feb');
+    const pos = { AAPL: { n: 'Apple Inc.', q: 200, cost: 6e7, last: 362500 }, SOXL: { n: 'SOXL', q: 500, cost: 3e7, last: 58000 } };
+    await enter('2027-01-04T15:30:00Z', { cash: 1e6, pos }, {}); await until(`document.querySelector('.cl-home')`, '홈의 할 일'); await ev(`document.querySelector('.cl-home').click()`); await until(`document.querySelector('.cl-opt')`, '월세'); await press('/현금 300|Pay ₩3/'); await sleep(1500); await ok(`document.querySelector('.cl-opt') && document.querySelector('.scene.sweating')`, '현금이 모자라면 땀'); await look('57-short'); await press('/주식 팔아서|Sell stock/'); await until(`document.querySelectorAll('.cl-pick').length === 2 && !document.querySelector('#cl-detail .btn.go').disabled`, '팔 주식 고르기', 100); await sleep(500); await look('58-seller');
+    await click('#cl-detail .btn.go'); await until(`document.querySelector('.cl-bars .mine')`, '팔아서 냄'); await sleep(2400); { const x = await life(); if (!(x.cash >= 0 && x.cash < 362500 && x.pos.AAPL.q === 194)) report('동작이 다름', `필요한 만큼만 팔아야 함 ${x.cash} ${x.pos.AAPL?.q}`, where); } await look('59-sold');
+    await enter('2027-02-14T12:00:00+09:00', {}, { upto: '2027-02-13', rep: 40, tag: 1 }); await until(`document.querySelector('.cl-home')`, '생신'); await open(); await look('60-mom'); await press('/모른 척|Ignore/'); await until(`document.querySelector('.cl-bars .mine')`, '모른 척'); await sleep(1500); { const x = await life(); if (x.life.rep !== 60 || x.life.tag !== 2) report('동작이 다름', `평판 40에서 거절하면 60·딱지 +1 (${x.life.rep}, ${x.life.tag})`, where); } await look('61-ignored');
+    await enter('2027-01-25T12:00:00+09:00', {}, { upto: '2027-01-24' }); await sleep(900); { const x = await life(); if (x.cash !== 105e6) report('동작이 다름', '월급 500만원이 들어와야 함', where); } await sleep(1500); await look('62-payday');
+    await enter('2027-01-04T11:00:00+09:00', {}, { tag: 2 }); await until(`document.querySelector('.cl-home')`, '월세'); await open(); await press('/안 내기|Don’t pay/'); await until(`document.querySelector('.acc li')`, '파산 화면'); await sleep(2200); await look('63-bust'); await ev(`document.querySelectorAll('#menu button')[1].click()`); await sleep(300); await ok(`!document.getElementById('find') && document.querySelector('.acc li')`, '파산하면 거래 못 함'); await ev(`document.querySelectorAll('#menu button')[3].click()`); await sleep(1500); await look('64-bust-rank'); await press('/번째 시도|Start attempt/'); await until(`document.getElementById('acc-in')`, '새 아이디');
+    await enter('2027-01-04T11:00:00+09:00', {}, {}); await ev(`__m.calFail = true; document.querySelectorAll('#menu button')[2].click()`); await until(`/불러오지 못|load the calendar/.test(document.getElementById('panel').textContent) && document.querySelector('.card .go')`, '달력 오류 안내'); await look('65-fail'); await ev(`__m.calFail = false; document.querySelector('.card .go').click()`); await until(`document.querySelector('#cl-detail')`, '다시 불러오기');
     }
     if (part === 'rankfail') { await go(SAVE(1e8)); await ev(`__m.board = 'fail'; document.querySelectorAll('#menu button')[3].click()`); await until(`/연결하지|reach the server/.test(document.getElementById('panel').textContent)`, '오류 안내'); await look('45-fail'); await ev(`__m.board = 'many'; document.querySelector('.card .go').click()`); await until(`document.querySelector('.rk-l')`, '다시 불러오기'); await look('46-guest'); }
     // 보유·기록·도구

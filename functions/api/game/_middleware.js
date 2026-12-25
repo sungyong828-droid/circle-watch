@@ -3,8 +3,8 @@
 import { budget, nextReset } from '../../../worker/game-budget.js';
 import { PROD_HOST } from '../../../worker/site-headers.js';
 
-const PER_MIN = { quote: 90, us: 10, why: 40, me: 30, rank: 30, order: 40, join: 8, login: 8, logout: 10, code: 6 };
-const WRITES = new Set(['order', 'join', 'login', 'logout', 'code']); // POST로만 받는 것
+const PER_MIN = { quote: 90, us: 10, why: 40, me: 30, rank: 30, cal: 30, order: 40, event: 40, join: 8, login: 8, logout: 10, code: 6 };
+const WRITES = new Set(['order', 'event', 'join', 'login', 'logout', 'code']); // POST로만 받는 것
 
 // 세는 법: 숫자 하나를 여럿이 읽고 고쳐 쓰면 한꺼번에 몰릴 때 서로 덮어써서 덜 세게 된다(실제로 1분에 130번이 다 통과했다).
 // 그래서 실행 공간마다 자기 칸(4칸 중 하나)에 메모리로 정확히 세어 적고, 다른 칸의 수를 더한다. 같은 데이터센터 안에서만 합쳐지는 간이 제한이다.

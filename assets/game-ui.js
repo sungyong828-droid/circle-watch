@@ -1,9 +1,11 @@
 // 파이어 생존기 — 화면. 돈 계산은 game-core.js, 시세는 game-feed.js, 그림은 game-scene.js가 맡는다.
 // 바깥에서 온 글자(종목 이름·검색어)는 append/textContent로만 넣는다. innerHTML은 쓰지 않는다(/game의 보안 설정도 막는다).
 import account, { ask } from './game-account.js';
+import calendar from './game-calendar.js';
 import * as C from './game-core.js';
 import { D, T, clock, dayHm, hm, isEn, lang, num, pct, price, qty, setLang, span, won, wonFull } from './game-i18n.js';
 import { badge, clockOf, errors, feed, fxRate, isOpen, now, pull, quotes, resting, sim, tried } from './game-feed.js';
+import { clockOf as dayClock, kstDay, lifeOf, parse, until } from './game-life.js';
 import { marketOf, session } from './game-market.js';
 import { SLOW_MS, every, gap } from './game-pace.js';
 import ranking from './game-rank.js';
@@ -13,7 +15,6 @@ import { draw, el, h, pa, rc, st } from './game-svg.js';
 
 const $ = (id) => document.getElementById(id);
 const TEST = location.hostname !== 'my-fire-portfolio.pages.dev';
-let people = null; // 테스트 사이트의 달력 미리 보기
 let practice = null; // 테스트 사이트의 '장 열린 척' 연습 칸을 그리는 함수
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 function e(tag, p, ...kids) {
@@ -36,8 +37,12 @@ let canSave = true;
 const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
 // 아이디로 참가하면 서버가 준 기록(acc.me.state)으로 놀고, 혼자 하던 기록은 그대로 둔다
 const acc = account({ e, btn, put, say: (...a) => say(...a), play: (...a) => play(...a), show: () => { if (view === 'rank') { render(true); if (!acc.step) hello(); } else go('rank'); }, celebrate: () => party() });
-const rank = ranking({ e, btn, put, acc, ask, line: acc.why, say: (...a) => say(...a), open: (s) => { acc.open(s); go('rank'); }, shown: () => view === 'rank' && !acc.step });
+const rank = ranking({ e, btn, put, acc, ask, line: acc.why, say: (...a) => say(...a), open: (s) => { acc.open(s); go('rank'); }, shown: () => view === 'rank' && !acc.step, bust: () => cal.bust() && cal.bustCard() });
 const ranked = () => !!acc.me && !sim.on;
+const cal = calendar({ e, btn, put, ask, acc, quotes, now, say: (...a) => say(...a), G: () => G, on: () => ranked(), fx: () => fxRate(), name: (s) => showName(s), priceOf: (s, p) => price(p, C.isKr(s) ? 'KRW' : 'USD'), coins: () => coins(), mood: (...a) => mood(...a), pop: (s) => popText(s),
+  guest: (who, worry) => { if ((art.dataset.guest || '') !== (who || '')) setScene({ guest: who || undefined }, 'fade'); sweat(!!worry); },
+  changed: (r) => { if (r.fx && Number.isFinite(r.fx.r)) feed.fx = r.fx; if (ranked()) G = acc.me.state; const n = cal.tags(); if (n !== +(art.dataset.tags || 0)) setScene({ guest: art.dataset.guest }, 'fade'); refresh(); },
+  open: (s) => { acc.open(s); go('rank'); }, go: (v) => { go(v); hello(); }, shown: () => view === 'cal' && !cal.bust() });
 const mine = () => (acc.me ? acc.me.state : C.restore(read() || 'null'));
 let G = mine(), started = !!G;
 G ||= C.newGame();
@@ -55,9 +60,9 @@ const codeOf = (s) => s.replace(/\.(KS|KQ)$/, '');
 // ---------------------------------------------------------------- 장면
 let art = null;
 function setScene(o = {}, how = 'none') {
-  const s = scene({ level: o.level ?? level, words: D().words, label: T('scene', { t: D().titles[o.level ?? level] }), guest: o.guest, card: o.card });
+  const s = scene({ level: o.level ?? level, words: D().words, label: T('scene', { t: D().titles[o.level ?? level] }), guest: o.guest, card: o.card, tags: cal.tags() });
   const old = art;
-  art = s;
+  art = s; if (o.guest) art.dataset.guest = o.guest; art.dataset.tags = cal.tags();
   if (old && !calm.matches && how !== 'none') {
     s.classList.add(how === 'wipe' ? 'enter' : 'fade');
     $('art').append(s);
@@ -89,8 +94,8 @@ function band(s, fall) { const b = $('band'); b.className = 'band'; void b.offse
 let typing = 0, full = '', onNext = null;
 function say(who, line, o = {}) {
   clearInterval(typing); typing = 0;
-  const w = $('who'), box = $('say'), talker = who === 'boss' ? '.guest-in' : who === 'me' ? '.me' : null;
-  w.textContent = who === 'title' ? T('title') : T(who); w.className = 'who' + (who === 'boss' ? ' guest' : who === 'guide' || who === 'title' ? ' guide' : '');
+  const w = $('who'), box = $('say'), talker = who === 'boss' || who === 'guest' ? '.guest-in' : who === 'me' ? '.me' : null;
+  w.textContent = o.name || (who === 'title' ? T('title') : T(who)); w.className = 'who' + (who === 'boss' || who === 'guest' ? ' guest' : who === 'guide' || who === 'title' ? ' guide' : '');
   $('say-sr').textContent = w.textContent + ': ' + line;
   full = line; onNext = o.next || null;
   $('box').style.cursor = 'pointer'; $('more').classList.remove('on');
@@ -126,7 +131,7 @@ function marketLine() {
 function refresh() {
   const t = C.total(G, quotes, fxRate()), r = ranked() ? C.nav(G, quotes, fxRate()) / acc.me.base - 1 : C.returnRate(G, quotes, fxRate()), p = C.progressPct(t); // 참가 중이면 이번 시즌 수익률
   const nl = C.level(t);
-  text($('h-title'), D().titles[nl]);
+  text($('h-title'), cal.bust() ? cal.bustTitle() : D().titles[nl]);
   text($('h-ret-l'), ranked() ? rank.retLabel() : T('ret')); text($('h-ret'), pct(r, 1)); $('h-ret').className = tone(Math.round(r * 1000));
   countTo(t);
   text($('g-pct'), t >= C.CONFIG.goal ? T('fired') : T('toFire', { p }));
@@ -146,7 +151,7 @@ function onPrices() { const s = C.remember(G, quotes, fxRate()); if (s !== G) { 
 
 // ---------------------------------------------------------------- 화면 전환
 function go(v, o = {}) {
-  people?.leave(); rank.leave();
+  rank.leave(); if (v !== 'cal') cal.leave();
   if (v !== 'rank') acc.leave();
   view = v;
   if ('sym' in o) sym = o.sym;
@@ -162,8 +167,10 @@ function render(anim) {
   R = {};
   const P = $('panel');
   P.className = 'panel' + (anim ? ' in' : '') + (view === 'title' ? ' title' : '');
-  ({ title: vTitle, intro: vIntro, home: vHome, trade: vTrade, stock: vStock, cal: () => (people ? people.draw('cal', P) : vSoon('cal')), rank: () => { if (acc.step && acc.draw(P)) rank.leave(); else rank.draw(); } })[view](P);
+  if (cal.bust() && ['home', 'trade', 'stock', 'cal'].includes(view)) put(P, cal.bustCard());
+  else ({ title: vTitle, intro: vIntro, home: vHome, trade: vTrade, stock: vStock, cal: () => { cal.draw(); R.update = cal.tick; }, rank: () => { if (acc.step && acc.draw(P)) rank.leave(); else rank.draw(); } })[view](P);
   if (view === 'home' && acc.me && !sim.on) P.firstElementChild.after(e('button', { type: 'button', class: 'card mine', onclick: () => { acc.open('mine'); go('rank'); } }, e('span', {}, e('small', {}, acc.label()), e('b', {}, acc.tag())), e('span', { 'aria-hidden': 'true' }, '›')));
+  if (ranked() && view === 'home') { const d = cal.home(); if (d) P.prepend(d); }
   if (!acc.me && view === 'home') P.firstElementChild.after(rank.home());
   if (practice && (view === 'home' || view === 'trade' || view === 'stock')) P.prepend(practice());
   menu(); footer();
@@ -212,13 +219,13 @@ const vIntro = () => {};
 function hello() {
   if (view === 'title') say('title', T('introHead'));
   else if (view === 'intro') intro();
+  else if (cal.bust() && view !== 'rank') { mood('worry', 0); say('guide', cal.bustSay()); }
   else if (resting() && ['home', 'trade', 'stock'].includes(view)) say('guide', T('block.rest', { t: dayHm(feed.until, now()) }));
   else if (view === 'home') say('me', D().lines[level]);
   else if (view === 'trade') say('me', T('askWhat'));
   else if (view === 'stock') { talk.last = null; talk(); }
   else if (view === 'rank') { if (!acc.step) rank.hello(); }
-  else if (people) people.hello();
-  else say('guide', T('calSay'));
+  else cal.hello();
 }
 
 // ---------------------------------------------------------------- 홈
@@ -234,10 +241,10 @@ function vHome(P) {
   put(P,
     e('div', { class: 'card' }, e('div', { class: 'cashline' }, e('span', {}, T('cash')), cash),
       L.length > 0 && e('div', {}, e('h2', {}, T('hold')), e('div', { class: 'list' }, list)),
-      btn(T(L.length || G.log.some((r) => r.k !== 'pay') ? 'more' : 'firstBuy'), () => { go('trade'); hello(); }, 'go' + (L.length ? '' : ' first'))),
+      btn(T(L.length || G.log.some((r) => r.k === 'buy' || r.k === 'sell') ? 'more' : 'firstBuy'), () => { go('trade'); hello(); }, 'go' + (L.length ? '' : ' first'))),
     G.log.length > 0 && e('details', { class: 'card' }, e('summary', {}, T('log')), e('div', {}, G.log.slice(0, 10).map((r) => e('div', { class: 'logrow' },
-      e('span', {}, r.k === 'pay' ? T('logPay') : (r.s ? showName(r.s) : r.n) + ' ' + T(r.k === 'buy' ? 'logBuy' : 'logSell'), e('small', {}, dayHm(r.t) + (r.k === 'pay' ? '' : ` · ${qty(r.q)} · ${price(r.p, C.isKr(r.s) ? 'KRW' : 'USD')}`))),
-      e('span', {}, (r.k === 'buy' ? '−' : '+') + won(r.a), r.g != null && e('small', { class: tone(r.g) }, T(r.g >= 0 ? 'gain' : 'loss', { w: won(Math.abs(r.g)) }))))))),
+      e('span', {}, r.k === 'pay' ? T('logPay') : r.k === 'bill' ? cal.bill(r.e) : (r.s ? showName(r.s) : r.n) + ' ' + T(r.k === 'buy' ? 'logBuy' : 'logSell'), e('small', {}, dayHm(r.t) + (r.k === 'pay' || r.k === 'bill' ? '' : ` · ${qty(r.q)} · ${price(r.p, C.isKr(r.s) ? 'KRW' : 'USD')}`))),
+      e('span', {}, (r.k === 'buy' || r.k === 'bill' ? '−' : '+') + won(r.a), r.g != null && e('small', { class: tone(r.g) }, T(r.g >= 0 ? 'gain' : 'loss', { w: won(Math.abs(r.g)) }))))))),
     !ranked() && e('details', { class: 'card', open: view === 'home' && toolsOpen, ontoggle: (ev) => { toolsOpen = ev.target.open; } }, e('summary', {}, T('tools')), e('p', { class: 'note' }, T('toolsNote')), btn(T('salary'), payday), btn(T('reset'), askReset)));
   R.update = () => {
     text(cash, wonFull(G.cash));
@@ -442,14 +449,6 @@ async function spark(s) {
   put(B, draw(h('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', class: 'spark', role: 'img', 'aria-label': T('chart') }, pa(line + `L${x(V.length - 1).toFixed(1)} ${H}L5 ${H}z`, col, { opacity: 0.1 }), prev && st(`M5 ${y(prev).toFixed(1)}H${W - 5}`, '#a89bbd', 1.4, { 'stroke-dasharray': '4 5', 'vector-effect': 'non-scaling-stroke' }), st(line, col, 2.6, { 'vector-effect': 'non-scaling-stroke' }))), e('p', { class: 'note' }, T('chart')));
 }
 
-// ---------------------------------------------------------------- 달력 · 랭킹(준비 중)
-function vSoon(k) {
-  const S = k === 'cal'
-    ? [rc(14, 22, 68, 60, '#ffffff', 10, { stroke: '#33204d', 'stroke-width': 4 }), pa('M14 32q0 -10 10 -10h48q10 0 10 10v8H14z', '#e2383f'), st('M30 14v14M66 14v14', '#33204d', 5), [0, 1, 2].map((r) => [0, 1, 2, 3].map((c) => rc(24 + c * 13, 48 + r * 11, 8, 6, r === 1 && c === 2 ? '#ffc93c' : '#e4d9ee', 2)))]
-    : [rc(36, 38, 24, 44, '#ffc93c', 4), rc(10, 52, 24, 30, '#d9deea', 4), rc(62, 58, 24, 24, '#e2a36a', 4), pa('M48 8l5.5 11l12 1.800l-8.7 8.500l2 12l-10.8 -5.700l-10.8 5.700l2 -12l-8.7 -8.500l12 -1.800z', '#e2383f')];
-  put($('panel'), e('div', { class: 'card soon' }, draw(h('svg', { viewBox: '0 0 96 96', 'aria-hidden': 'true' }, S)), e('h2', {}, T('soon')), e('p', { class: 'note' }, T(k + 'Soon'))));
-}
-
 // ---------------------------------------------------------------- 시세 새로 받기: 얼마나 자주 받을지는 game-pace.js, 화면이 가려지면 멈춘다
 let opened = Date.now(), visit = now(), running = false; // opened: 지금 화면을 연 때, visit: 화면을 열거나 다시 돌아온 때(서버 시계)
 async function beat() {
@@ -471,6 +470,10 @@ async function beat() {
   if (!was && resting()) say('guide', T('block.rest', { t: dayHm(feed.until, now()) }));
 }
 setInterval(() => { if (document.hidden) return; beat(); }, 1000);
+// 참가 중이면 날짜가 바뀌거나 할 일의 기한이 지났을 때 서버에 한 번 물어 정산한다
+let syncDay = '', syncAt = 0;
+function sync() { if (!acc.me) return; syncDay = kstDay(now()); syncAt = Date.now(); acc.sync(); }
+setInterval(() => { if (document.hidden || busy || !ranked() || acc.step || Date.now() - syncAt < 60e3) return; const t = dayClock(G, now()); if (kstDay(now()) !== syncDay || (Date.now() - syncAt > 600e3 && lifeOf(G).todo.some((id) => until(parse(id).d) <= t))) sync(); }, 5000);
 setInterval(() => { if (document.hidden) return; marketLine(); if (view === 'stock' && !busy) R.update?.(); }, 5000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { visit = now(); beat(); } });
 addEventListener('online', () => { for (const s in errors) if (errors[s] === 'fail') delete tried[s]; beat(); });
@@ -479,10 +482,10 @@ addEventListener('offline', () => say('guide', T('offline')));
 // ---------------------------------------------------------------- 아이디로 참가한 기록 ↔ 혼자 하던 기록 바꾸기
 const party = () => { mood('happy', 3200, true); if (!calm.matches) { const c = confetti(60); $('fx').append(c); setTimeout(() => c.remove(), 3400); } };
 /** quiet: 같은 사람의 최신 기록으로만 바꾼다(보던 화면은 그대로) */
-function play(state, quiet) {
+function play(state, quiet, news) {
   if (sim.on) return; // 연습이 끝나면 mine()에서 다시 읽는다
   G = state || mine() || C.newGame(); started = true;
-  if (quiet) { refresh(); if (view === 'home') render(); else R.update?.(); return; }
+  if (quiet) { if (cal.tags() !== +(art.dataset.tags || 0)) setScene({ guest: art.dataset.guest }, 'fade'); refresh(); if (view === 'home' || cal.bust()) render(); else if (view === 'cal') cal.refresh(); else R.update?.(); if (cal.bust()) hello(); else if (view !== 'stock' && view !== 'rank') cal.news(news); return; }
   level = C.level(C.total(G, quotes, fxRate())); shownTotal = null; side = 'buy'; share = 50; amount = Math.floor(G.cash / 2);
   setScene({}, 'fade'); refresh(); if (view === 'rank') render(); else go('home');
 }
@@ -499,16 +502,10 @@ if (TEST) import('./game-lab-practice.js').then((m) => {
   if (view !== 'title' && view !== 'intro' && !$('practice')) $('panel').prepend(practice());
 }, () => {});
 
-// 여러 사람이 들어온 달력 미리 보기(lab/game-lab-people.js) — 이것도 테스트 사이트에만 있다
-if (TEST) import('./game-lab-people.js').then((m) => {
-  people = m.default({ e, btn, put, say, setScene, });
-  if (view === 'cal') { render(); hello(); }
-}, () => {});
-
 // ---------------------------------------------------------------- 시작
 words();
 for (const x of C.CONFIG.levels.slice(1, -1)) { const u = e('u'); u.style.left = (x / C.CONFIG.goal) * 100 + '%'; $('g-track').append(u); }
 $('g-track').append(draw(h('svg', { viewBox: '0 0 27 30', 'aria-hidden': 'true' }, pa('M13.5 1Q16 8 21 12Q26 17 23.5 23Q20.5 29 13.5 29Q6.5 29 3.5 23Q1 16 7 11Q8 14 10 14.500Q9 7 13.5 1z', '#ff6b35'), pa('M13.5 14Q15 18 18 20.500Q20 25 17 27Q13.5 29.5 10 27Q7 24 9.5 20.500Q12 18 13.5 14z', '#ffd34d'))));
 setScene(); refresh(); go(view); hello();
 if (!calm.matches && view === 'title') mood('tired', 0);
-acc.sync();
+sync();

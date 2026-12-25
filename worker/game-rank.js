@@ -15,11 +15,12 @@ export const soonMs = (n) => Math.max(15e3, n * 100);
 // 총자산 = 현금 + 수량 × 원화 가격, 화면(C.total)처럼 원 단위로 반올림(?1 = { 종목: 원화 가격 }, 없으면 마지막으로 알던 가격)
 const TOTAL = `ROUND(json_extract(p.state,'$.cash') + COALESCE((SELECT SUM(json_extract(j.value,'$.q') * COALESCE(json_extract(?1,'$."'||j.key||'"'), json_extract(j.value,'$.last'))) FROM json_each(p.state,'$.pos') j), 0))`;
 const side = (l) => `json(COALESCE((SELECT json_group_array(json_array(nick, r, t, tries)) FROM (SELECT * FROM v WHERE league = ${l} ORDER BY r DESC, born LIMIT 20000)), '[]'))`;
-const BOARD = `WITH a AS MATERIALIZED (SELECT p.nick, p.league, p.tries, p.born, p.base, json_extract(p.state,'$.units') AS u, ${TOTAL} AS t0 FROM players p),
-  v AS MATERIALIZED (SELECT nick, league, tries, born, CAST(t0 AS INTEGER) AS t, ROUND(t0 / u / base - 1, 4) AS r FROM a)
+// 파산한 사람은 빼고, 가진 것을 모두 내서 좌수가 0인 사람은 기억해 둔 기준가로 센다
+const BOARD = `WITH a AS MATERIALIZED (SELECT p.nick, p.league, p.tries, p.born, p.base, json_extract(p.state,'$.units') AS u, COALESCE(json_extract(p.state,'$.nv'), 0) AS nv, ${TOTAL} AS t0 FROM players p WHERE COALESCE(json_extract(p.state,'$.life.bust'), 0) = 0),
+  v AS MATERIALIZED (SELECT nick, league, tries, born, CAST(t0 AS INTEGER) AS t, ROUND((CASE WHEN u > 0 THEN t0 / u ELSE nv END) / base - 1, 4) AS r FROM a)
   INSERT INTO boards (k, at, data) SELECT ?4, ?2, json_object('at', ?2, 'season', ?3, 'l', json_array(${side(0)}, ${side(1)})) WHERE true
   ON CONFLICT(k) DO UPDATE SET at = excluded.at, data = excluded.data`;
-const REBASE = `UPDATE players AS p SET base = ${TOTAL} / json_extract(p.state,'$.units')`;
+const REBASE = `UPDATE players AS p SET base = CASE WHEN json_extract(p.state,'$.units') > 0 AND ${TOTAL} > 0 THEN ${TOTAL} / json_extract(p.state,'$.units') ELSE COALESCE(json_extract(p.state,'$.nv'), base) END`;
 
 const row = async (db, k) => db.prepare('SELECT at, data FROM boards WHERE k = ?1').bind(k).first();
 const put = (db, k, at, data) => db.prepare('INSERT INTO boards (k, at, data) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO UPDATE SET at = excluded.at, data = excluded.data').bind(k, at, data);

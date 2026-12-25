@@ -183,6 +183,8 @@ def check_game_store():
         sys.exit('실제 사이트용 게임 저장소가 아직 없어요. 저장소를 만들어 wrangler.toml 위쪽(실제 설정)에 GAME으로 연결한 뒤 다시 배포해 주세요.')
     if 'fire-game-test' in top:
         sys.exit('실제 사이트에 테스트용 게임 저장소가 연결돼 있어요. 실제 사이트용으로 바꿔 주세요.')
+    if re.search(r'^\s*GAME_LAB\s*=', top, re.M):
+        sys.exit('달력 날짜를 건너뛰는 시험용 설정(GAME_LAB)이 실제 설정에 들어 있어요. 테스트 설정에만 두고 다시 배포해 주세요.')
 
 
 def deploy(target):

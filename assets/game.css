@@ -344,3 +344,41 @@ input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border-radius
 .rk-me > div:last-child { text-align: right; } .rk-me > div:last-child { flex: none; } .rk-me > div:last-child small { white-space: nowrap; } .rk-me > div:first-child { min-width: 0; } .rk-me small { overflow-wrap: anywhere; }
 .rk-home { border: 0; width: 100%; text-align: left; grid-template-columns: minmax(0, 1fr) auto; align-items: center; } .rk-home b { display: block; } .rk-home small { display: block; font-size: 15px; color: var(--mid); } .rk-home > span:last-child { font-size: 24px; }
 .rk-at { text-wrap: pretty; }
+/* ---------- 달력 ---------- */
+.cl-mon { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; text-align: center; }
+.cl-mon .btn { font-size: 22px; padding: 0; }
+.cl-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.cl-w { text-align: center; font-size: 14px; color: var(--mid); }
+.cl-d { border: 0; background: #faf6fe; border-radius: 11px; min-height: 52px; padding: 4px 0; display: grid; justify-items: center; align-content: start; gap: 1px; font-size: 15px; line-height: 1.3; }
+.cl-d.we { background: none; color: var(--mid); }
+.cl-d.past .cl-i { opacity: .5; }
+.cl-d.now span { background: var(--red); color: #fff; border-radius: 9px; padding: 0 7px; }
+.cl-d[aria-pressed="true"] { box-shadow: 0 0 0 2.5px var(--ink); background: #fff3cf; }
+.cl-i { width: 24px; height: 24px; }
+.cl-i.none { display: none; }
+.cl-off { width: 16px; height: 4px; border-radius: 3px; background: #b7a9c9; margin-top: 9px; }
+.cl-leg { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; color: var(--mid); }
+.cl-leg span { display: inline-flex; align-items: center; gap: 4px; }
+.cl-leg .cl-i { width: 20px; height: 20px; } .cl-leg .cl-off { margin: 0; }
+.cl-dh { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 10px; }
+.cl-dh small, .cl-say small { display: block; font-size: 14px; color: var(--mid); }
+.cl-dh > b { font-size: 21px; white-space: nowrap; }
+.cl-dh > small { white-space: nowrap; }
+.cl-say { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; align-items: center; }
+.cl-say .portrait { width: 72px; height: 72px; border-radius: 50%; background: #ffe3cf; box-shadow: 0 0 0 3px var(--ink); }
+.cl-say p { background: #f4eefa; border-radius: 14px; padding: 9px 13px; font-size: 16px; line-height: 1.45; text-wrap: pretty; }
+.cl-opt { display: grid; gap: 10px; }
+.cl-bars { display: grid; gap: 11px; font-size: 16px; }
+.cl-bars > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; }
+.cl-bar { grid-column: 1 / -1; height: 12px; border-radius: 7px; background: #eee6f6; overflow: hidden; }
+.cl-bar i { display: block; height: 100%; border-radius: 7px; background: #a99ac2; }
+.cl-bars .mine .cl-bar i { background: var(--sun); }
+.cl-bars em { font-style: normal; font-size: 14px; background: var(--red); color: #fff; border-radius: 7px; padding: 0 7px; margin-left: 6px; }
+.cl-d { cursor: pointer; } .cl-d.wait { background: #ffe1df; }
+.cl-st { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 16px; } .cl-st > div { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.cl-rep { width: 92px; height: 12px; border-radius: 7px; background: #e4d9ee; overflow: hidden; } .cl-rep i { display: block; height: 100%; border-radius: 7px; background: var(--sun); }
+.cl-tags { display: flex; gap: 5px; } .cl-tags i { width: 24px; height: 16px; border-radius: 3px; border: 2px dashed #b7a9c9; } .cl-tags i.on { border: 0; background: var(--red); }
+.cl-due + .cl-opt { margin-top: 2px; } .stop .btn { margin-top: 8px; }
+.cl-due { font-size: 16px; line-height: 1.5; text-wrap: pretty; }
+.cl-pick[aria-pressed="true"] { box-shadow: 0 0 0 2.5px var(--ink); background: #fff3cf; border-radius: 14px; padding-inline: 10px; }
+.cl-home { border: 0; width: 100%; text-align: left; display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 12px; align-items: center; background: #ffe1df; cursor: pointer; } .cl-home .cl-i { width: 30px; height: 30px; } .cl-home b, .cl-home small { display: block; } .cl-home small { font-size: 15px; color: var(--mid); }

@@ -46,7 +46,7 @@ export function total(state, quotes = {}, fx = null) {
 }
 
 /** 기준가 = 총자산 ÷ 좌수, 수익률 = 기준가 ÷ 1000 − 1 (펀드와 같은 방식) */
-export const nav = (state, quotes, fx) => (state.units > 0 ? total(state, quotes, fx) / state.units : 0);
+export const nav = (state, quotes, fx) => (state.units > 0 ? total(state, quotes, fx) / state.units : state.nv || 0); // nv: 가진 것을 모두 내서 좌수가 0일 때 기억해 둔 기준가
 export const returnRate = (state, quotes, fx, cfg = CONFIG) => nav(state, quotes, fx) / cfg.nav0 - 1;
 
 /** 월급처럼 밖에서 들어온 돈: 금액 ÷ 기준가만큼 좌수를 늘려서 기준가(수익률)는 그대로 둔다 */
@@ -54,8 +54,17 @@ export function deposit(state, amount, quotes, fx, now = Date.now()) {
   if (!Number.isInteger(amount) || amount <= 0) return { ok: false, why: 'amount' };
   const n = nav(state, quotes, fx);
   if (!(n > 0)) return { ok: false, why: 'nav' };
-  const s = { ...state, cash: state.cash + amount, units: state.units + amount / n, paidIn: state.paidIn + amount };
+  const { nv, ...rest } = state, s = { ...rest, cash: state.cash + amount, units: state.units + amount / n, paidIn: state.paidIn + amount };
   return { ok: true, state: addLog(s, { t: now, k: 'pay', a: amount }) };
+}
+/** 월세·축의금처럼 밖으로 나간 돈: 좌수를 줄여서 기준가(수익률)는 그대로 둔다. kind = 무엇에 냈는지 */
+export function withdraw(state, amount, quotes, fx, now = Date.now(), kind = 'rent') {
+  if (!Number.isInteger(amount) || amount <= 0) return { ok: false, why: 'amount' };
+  if (amount > state.cash) return { ok: false, why: 'short' };
+  const n = nav(state, quotes, fx), left = total(state, quotes, fx) - amount;
+  if (!(n > 0)) return { ok: false, why: 'nav' };
+  const s = { ...state, cash: state.cash - amount, units: left > 0 ? left / n : 0, paidIn: Math.max(0, state.paidIn - amount), ...(left > 0 ? {} : { nv: n }) };
+  return { ok: true, state: addLog(s, { t: now, k: 'bill', e: kind, a: amount }) };
 }
 
 /**
@@ -153,13 +162,25 @@ export function restore(raw, cfg = CONFIG) {
   if (!d || typeof d !== 'object' || d.v !== 1) return null;
   const MAX = 1e15;
   const n = (x, lo = 0) => isNum(x) && x >= lo && x <= MAX;
-  if (!n(d.cash) || !n(d.units) || d.units <= 0 || !n(d.paidIn)) return null;
+  if (!n(d.cash) || !n(d.units) || (d.units === 0 && !(n(d.nv) && d.nv > 0)) || !n(d.paidIn)) return null;
   const pos = {};
   for (const [s, P] of Object.entries(d.pos && typeof d.pos === 'object' ? d.pos : {})) {
     if (!symOk(s) || !P || !n(P.q) || P.q <= 0 || !n(P.cost) || !n(P.last)) continue;
     pos[s] = { n: typeof P.n === 'string' ? P.n.slice(0, 60) : s, q: P.q, cost: P.cost, last: P.last };
   }
-  const log = (Array.isArray(d.log) ? d.log : []).slice(0, 50).filter((r) => r && n(r.t) && ['buy', 'sell', 'pay'].includes(r.k) && n(r.a))
-    .map((r) => ({ t: r.t, k: r.k, a: r.a, ...(r.k === 'pay' ? {} : { s: symOk(r.s) ? r.s : '', n: typeof r.n === 'string' ? r.n.slice(0, 60) : '', q: n(r.q) ? r.q : 0, p: n(r.p) ? r.p : 0, f: n(r.f) ? r.f : 0, ...(isNum(r.g) ? { g: r.g } : {}) }) }));
-  return { v: 1, cash: Math.round(d.cash), units: d.units, pos, log, paidIn: d.paidIn, born: n(d.born) ? d.born : Date.now() };
+  const log = (Array.isArray(d.log) ? d.log : []).slice(0, 50).filter((r) => r && n(r.t) && ['buy', 'sell', 'pay', 'bill'].includes(r.k) && n(r.a))
+    .map((r) => ({ t: r.t, k: r.k, a: r.a, ...(r.k === 'pay' ? {} : r.k === 'bill' ? { e: ['rent', 'friend', 'mom', 'boss'].includes(r.e) ? r.e : 'rent' } : { s: symOk(r.s) ? r.s : '', n: typeof r.n === 'string' ? r.n.slice(0, 60) : '', q: n(r.q) ? r.q : 0, p: n(r.p) ? r.p : 0, f: n(r.f) ? r.f : 0, ...(isNum(r.g) ? { g: r.g } : {}) }) }));
+  const life = restoreLife(d.life);
+  return { v: 1, cash: Math.round(d.cash), units: d.units, pos, log, paidIn: d.paidIn, born: n(d.born) ? d.born : Date.now(), ...(d.units === 0 ? { nv: d.nv } : {}), ...(life ? { life } : {}) };
+}
+
+// 달력 기록(규칙은 game-life.js)
+export const EVENT = /^(rent|friend|mom|boss)@(\d{4}-\d{2}-\d{2})$/;
+export const BUST = 3;
+/** 저장돼 있던 달력 기록을 읽을 때: 모양이 이상하면 버린다 */
+function restoreLife(x) {
+  if (!x || typeof x !== 'object' || !/^\d{4}-\d{2}-\d{2}$/.test(x.upto) || !Number.isFinite(Date.parse(x.upto))) return undefined;
+  const int = (n, lo, hi, d) => (Number.isInteger(n) && n >= lo && n <= hi ? n : d), id = (v) => typeof v === 'string' && EVENT.test(v) && Number.isFinite(Date.parse(v.split('@')[1]));
+  const did = Object.fromEntries(Object.entries(x.did && typeof x.did === 'object' ? x.did : {}).filter(([k, o]) => id(k) && [0, 1, 2].includes(o)).slice(-14)), ahead = int(x.ahead, 1, 800 * 864e5, 0);
+  return { upto: x.upto, todo: (Array.isArray(x.todo) ? x.todo : []).filter(id).slice(0, 12), rep: int(x.rep, 0, 100, 100), tag: int(x.tag, 0, BUST, 0), did, ...(x.bust === true ? { bust: true } : {}), ...(ahead ? { ahead } : {}) };
 }

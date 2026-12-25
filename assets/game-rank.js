@@ -34,7 +34,7 @@ function clean(j) {
 }
 
 /** ask(act): 서버에 묻기, acc: 내 아이디, line(why): 못 받은 까닭 */
-export default function ranking({ e, btn, put, say, ask, acc, open, line, shown }) {
+export default function ranking({ e, btn, put, say, ask, acc, open, line, shown, bust }) {
   let league = 0, data = null, got = 0, whose = '', bad = '', busy = false, live = false, tries = 0, timer = 0;
   const $ = (x) => document.getElementById(x), nick = () => acc.me?.nick || '';
   const face = (lv, mood) => { const s = portrait(LOOKS[lv], { words: D().words, face: true, mood }); s.setAttribute('aria-hidden', 'true'); s.removeAttribute('role'); return s; };
@@ -60,7 +60,7 @@ export default function ranking({ e, btn, put, say, ask, acc, open, line, shown 
     put(P,
       e('div', { class: 'rk-top' }, e('b', {}, B.season ? f(w.season, { n: B.season }) : w.trial), e('span', {}, f(w.people, { n: n0(B.n[0] + B.n[1]) })), e('span', {}, f(w.left, { n: daysLeft() }))),
       B.season === 0 && e('p', { class: 'stop calm' }, f(w.trialB, { t: dayHm(startOf(1)) })),
-      !id ? joinCard() : mine ? e('div', { class: 'rk-me' }, e('div', {}, e('small', {}, id), e('b', {}, f(w.place, { n: n0(M.n) })), e('small', {}, f(w.of[M.league], { n: n0(B.n[M.league]) }))), e('div', {}, e('small', {}, w.ret), e('b', {}, pct(mine.r, 1)))) : e('p', { class: 'stop calm', role: 'status' }, w.soon),
+      !id ? joinCard() : bust() || (mine ? e('div', { class: 'rk-me' }, e('div', {}, e('small', {}, id), e('b', {}, f(w.place, { n: n0(M.n) })), e('small', {}, f(w.of[M.league], { n: n0(B.n[M.league]) }))), e('div', {}, e('small', {}, w.ret), e('b', {}, pct(mine.r, 1)))) : e('p', { class: 'stop calm', role: 'status' }, w.soon)),
       seg, top.length ? e('div', { class: 'card rk-l', role: 'list' }, top.map(row), around.length > 0 && skip > 0 && e('p', { class: 'rk-gap' }, f(w.between, { n: n0(skip) })), around.map(row)) : e('div', { class: 'card' }, e('p', { class: 'note' }, w.empty[league])),
       e('p', { class: 'note rk-at' }, f(w.asOf, { t: Date.now() - B.at < 72e5 ? clock(B.at) : dayHm(B.at) })), bad && e('p', { class: 'stop' }, line(bad)),
       id && btn(w.manage, () => open('mine'), 'small'));
