@@ -23,9 +23,10 @@ const MOCK = `(() => {
     const url = String(u);
     if (url.startsWith('/api/game/quote')) {
       m.calls++;
+      if (m.rest) return Promise.resolve(new Response(JSON.stringify({ error: 'rest', until: m.at + (Date.now() - t0) + 9 * 3600e3 }), { status: 503 }));
       const now = m.at + (Date.now() - t0), q = {};
       for (const s of decodeURIComponent(url.split('s=')[1]).split(',')) { const p = m.px[s] ?? 10; q[s] = { p, prev: p * 0.985, cur: /K[SQ]$/.test(s) ? 'KRW' : 'USD', t: now - 1500, open: m.open, rt: true, halt: false, ex: 'NMS', name: s, got: now - 300, ...(m.ext ? { ext: { p: p * 1.01, k: 'post' } } : {}) }; }
-      return Promise.resolve(new Response(JSON.stringify({ now, q, fx: { r: 1450, t: now - 1000, got: now } }), { status: 200 }));
+      return Promise.resolve(new Response(JSON.stringify({ now, q, fx: { r: 1450, t: now - 1000, got: now } }), { status: 200, headers: m.load ? { 'x-game-load': '1' } : {} }));
     }
     if (url.startsWith('/api/chart')) { const L = []; for (let i = 0; i < 60; i++) L.push([Date.parse('2026-12-28T14:35:00Z') + i * 60e3 * 5, 245 + Math.sin(i / 6) * 3 + i / 12]); return Promise.resolve(new Response(JSON.stringify({ points: L }))); }
     return real(u, o);
@@ -111,6 +112,12 @@ async function run(width, lang, part) {
     { const a = await ev('__m.calls'); await sleep(11500); if ((await ev('__m.calls')) <= a) report('동작이 다름', '10초가 지나도 새 가격을 받지 않음', where); }
     await ev(`Object.defineProperty(document, 'hidden', { get: () => true, configurable: true })`); const c1 = await ev('__m.calls'); await sleep(11500); const c2 = await ev('__m.calls'); if (c1 !== c2) report('동작이 다름', '화면이 가려져도 시세를 받음', where);
     }
+    // 하루 몫을 다 써서 쉬는 날: 안내가 보이고, 못 사고, 서버를 다시 부르지 않는다
+    if (part === 'rest') {
+    await go(SAVE(1e8)); await ev(`document.querySelectorAll('#menu button')[1].click()`); await until(`document.querySelector('.item')`, '예시 종목'); await ev(`[...document.querySelectorAll('.item')].find((x) => /AAPL/.test(x.textContent)).click()`); await until(`document.querySelector('.badge.live')`, '실시간 표시');
+    await ev(`__m.rest = true`); await until(`/쉬어요|taking a break/.test(document.querySelector('.stop:not(#practice)')?.textContent || '')`, '쉬는 날 안내', 130); await ok(`document.querySelector('.card > .btn.go').disabled`, '쉬는 날에는 못 사게'); await sleep(500); await look('17-rest');
+    const c1 = await ev('__m.calls'); await sleep(11500); if ((await ev('__m.calls')) !== c1) report('동작이 다름', '쉬는 날인데 서버를 계속 부름', where);
+    }
     // 보유·기록·도구
     if (part === 'keep') {
     const L = Date.parse('2026-12-28T15:00:00Z');
@@ -125,7 +132,7 @@ async function run(width, lang, part) {
   onEvent.delete(s); await send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
 }
 const t0 = Date.now();
-await Promise.all(WIDTHS.flatMap((w) => LANGS.flatMap((l) => ['story', 'trade', 'keep', 'level'].map((p) => run(w, l, p)))).concat(run(390, 'ko', 'pause')));
+await Promise.all(WIDTHS.flatMap((w) => LANGS.flatMap((l) => ['story', 'trade', 'keep', 'level', 'rest'].map((p) => run(w, l, p)))).concat(run(390, 'ko', 'pause')));
 console.log(`\n게임 ${BASE}/game · 화면 ${views}개 점검(${Math.round((Date.now() - t0) / 1000)}초) · 문제 ${problems.size}가지`);
 for (const [k, w] of [...problems].sort()) console.log(`- ${k}\n    ${[...w].slice(0, 4).join(', ')}${w.size > 4 ? ` 외 ${w.size - 4}곳` : ''}`);
 ws.close(); chrome.kill(); await sleep(400);

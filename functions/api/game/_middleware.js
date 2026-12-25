@@ -1,5 +1,8 @@
 // 게임 주소(/api/game/*) 전용 요청 제한 — 위쪽 functions/api/_middleware.js 의 공통 보호(같은 사이트만·분당 300회)에 더해 더 좁게 막는다.
 // 화면을 열어 두면 10초에 한 번이라 한 사람은 분당 20회 안쪽이다. 같은 인터넷(회사·카페)을 여럿이 써도 되게 여유를 둔다.
+import { budget, nextReset } from '../../../worker/game-budget.js';
+import { PROD_HOST } from '../../../worker/site-headers.js';
+
 const PER_MIN = { quote: 90, us: 10, why: 40 };
 
 // 세는 법: 숫자 하나를 여럿이 읽고 고쳐 쓰면 한꺼번에 몰릴 때 서로 덮어써서 덜 세게 된다(실제로 1분에 130번이 다 통과했다).
@@ -19,11 +22,24 @@ async function count(name, ip, waitUntil) {
   return own + seen.reduce((a, n, i) => (i === slot ? a : a + n), 0);
 }
 
-export async function onRequest({ request, next, waitUntil }) {
+const use = budget();
+// 하루 사용량은 실제 사이트에서만 센다(테스트 사이트는 실제 저장소에 쓰지 않는다). localhost는 내 컴퓨터의 임시 저장소다
+const COUNTED = new Set([PROD_HOST, 'localhost']);
+
+export async function onRequest({ request, env, next, waitUntil }) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD' } });
-  const name = new URL(request.url).pathname.split('/')[3] || '', max = Object.hasOwn(PER_MIN, name) ? PER_MIN[name] : 0;
+  const url = new URL(request.url), name = url.pathname.split('/')[3] || '', max = Object.hasOwn(PER_MIN, name) ? PER_MIN[name] : 0;
   if (!max) return new Response('not found', { status: 404 });
   const n = await count(name, request.headers.get('cf-connecting-ip') || 'unknown', waitUntil).catch(() => 0);
   if (n > max) return new Response(JSON.stringify({ error: 'slow down' }), { status: 429, headers: { 'content-type': 'application/json; charset=utf-8', 'retry-after': '30' } });
-  return next();
+  // 게임 몫의 80%를 쓰면 화면이 천천히 받게 알리고, 다 쓰면 게임만 쉰다(대시보드는 그대로)
+  const db = COUNTED.has(url.hostname) ? env.STATS : null, now = Date.now();
+  const lv = await use.level(db, now, waitUntil).catch(() => 0);
+  if (lv >= 2) return new Response(JSON.stringify({ error: 'rest', until: nextReset(now) }), { status: 503, headers: { 'content-type': 'application/json; charset=utf-8', 'retry-after': String(Math.ceil((nextReset(now) - now) / 1000)) } });
+  waitUntil(use.count(db, now).catch(() => {}));
+  const res = await next();
+  if (!lv) return res;
+  const out = new Response(res.body, res);
+  out.headers.set('x-game-load', String(lv));
+  return out;
 }

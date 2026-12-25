@@ -2,8 +2,9 @@
 // 바깥에서 온 글자(종목 이름·검색어)는 append/textContent로만 넣는다. innerHTML은 쓰지 않는다(/game의 보안 설정도 막는다).
 import * as C from './game-core.js';
 import { D, T, clock, dayHm, hm, isEn, lang, num, pct, price, qty, setLang, span, won, wonFull } from './game-i18n.js';
-import { badge, clockOf, errors, feed, fxRate, isOpen, now, pull, quotes, sim } from './game-feed.js';
+import { badge, clockOf, errors, feed, fxRate, isOpen, now, pull, quotes, resting, sim, tried } from './game-feed.js';
 import { marketOf, session } from './game-market.js';
+import { SLOW_MS, every, gap } from './game-pace.js';
 import { baseMood, confetti, LOOKS, portrait, scene, setMood } from './game-scene.js';
 import { info, load as loadList, search, why } from './game-search.js';
 import { draw, el, h, pa, rc, st } from './game-svg.js';
@@ -146,7 +147,7 @@ function go(v, o = {}) {
   if (art) sweat(false);
   render(true);
   if (!o.keep) scrollTo(0, 0);
-  due.main = 0;
+  opened = Date.now(); visit = now();
   beat();
 }
 function render(anim) {
@@ -202,6 +203,7 @@ const vIntro = () => {};
 function hello() {
   if (view === 'title') say('title', T('introHead'));
   else if (view === 'intro') intro();
+  else if (resting() && ['home', 'trade', 'stock'].includes(view)) say('guide', T('block.rest', { t: dayHm(feed.until, now()) }));
   else if (view === 'home') say('me', D().lines[level]);
   else if (view === 'trade') say('me', T('askWhat'));
   else if (view === 'stock') { talk.last = null; talk(); }
@@ -271,7 +273,7 @@ function vTrade(P) {
       R.rows[x.s] = { p, c };
       if (x.ko) koNames.set(x.s, x.ko);
       return e('button', { type: 'button', class: 'item', onclick: () => open(x.s) }, e('span', {}, e('b', {}, nm), e('small', {}, x.k && T('kinds.' + x.k) !== 'kinds.' + x.k && e('span', { class: 'tag' }, T('kinds.' + x.k)), `${codeOf(x.s)} · ${x.x}`)), e('span', { class: 'n' }, p, c));
-    })), L.length > shown && btn(T('moreRes'), () => { shown += 10; listing(title, L); due.main = 0; beat(); }));
+    })), L.length > shown && btn(T('moreRes'), () => { shown += 10; listing(title, L); beat(); }));
     R.update();
   };
   R.update = () => { for (const [s, w] of Object.entries(R.rows || {})) { const q = quotes[s]; text(w.p, q ? price(q.p, q.cur) : errors[s] ? '—' : '…'); const c = q?.prev ? q.p / q.prev - 1 : null; text(w.c, c == null ? '' : pct(c)); w.c.className = tone(c || 0); } };
@@ -279,9 +281,9 @@ function vTrade(P) {
     const id = ++turn, q = query.trim();
     if (!q) { found = null; put(out, e('div', { class: 'load' }, T('loadList'))); }
     else if (!found) put(out, e('div', { class: 'load' }, T('loadList')));
-    const paint = (L) => { if (id !== turn || view !== 'trade') return; found = L; listing(T('results'), L); clearTimeout(run.t); run.t = setTimeout(() => { due.main = 0; beat(); }, 150); };
+    const paint = (L) => { if (id !== turn || view !== 'trade') return; found = L; listing(T('results'), L); clearTimeout(run.t); run.t = setTimeout(beat, 150); };
     try {
-      if (!q) { await loadList(); if (id !== turn || view !== 'trade') return; listing(T('sample'), SAMPLE.map(info).filter(Boolean)); due.main = 0; beat(); return; }
+      if (!q) { await loadList(); if (id !== turn || view !== 'trade') return; listing(T('sample'), SAMPLE.map(info).filter(Boolean)); beat(); return; }
       const L = await search(q, (first) => { if (first.length) paint(first); });
       if (id !== turn || view !== 'trade') return;
       if (L.length) { paint(L); return; }
@@ -366,16 +368,17 @@ function vStock(P) {
 const ratio = () => (share >= 100 || amount >= base() ? 1 : amount / Math.max(1, base()));
 /** 지금 주문을 막아야 하는 이유(없으면 null) */
 function block(s) {
+  if (resting() && clockOf(s).open) return 'rest';
   if (errors[s] && !quotes[s]) return errors[s];
   if (errors[s] && errors[s] !== 'fail') return errors[s];
   const w = C.canTrade(quotes[s], feed.fx, clockOf(s));
-  if (w === 'old' && now() - quotes[s].got < 40e3) return null; // 누를 때 새로 받으므로 잠깐 늦는 것은 막지 않는다
+  if (w === 'old' && now() - quotes[s].got < (feed.load ? SLOW_MS + 15e3 : 45e3)) return null; // 누를 때 새로 받으므로 잠깐 늦는 것은 막지 않는다
   return w;
 }
 function reason(box, s, w) {
   if (!w) { const S = session(marketOf(s), now()); box.className = 'stop calm'; put(box, S.half ? T('half', { t: hm(S.closes) }) : ''); return; }
   const mk = marketOf(s), S = session(mk, now()), kids = [];
-  kids.push(w === 'stale' && S.auction ? T('block.auction') : T('block.' + w, { m: T(mk === 'KR' ? 'kr' : 'us') }));
+  kids.push(w === 'stale' && S.auction ? T('block.auction') : T('block.' + w, { m: T(mk === 'KR' ? 'kr' : 'us'), t: dayHm(feed.until, now()) }));
   if (S.next && (w === 'closed' || w === 'stale' || w === 'old')) kids.push(e('small', {}, T('nextOpen', { t: dayHm(S.next, now()), r: span(S.next - now()) })));
   box.className = 'stop' + (w === 'closed' || w === 'min' || w === 'none' || w === 'broke' ? ' calm' : '');
   const key = kids.map((k) => k.textContent ?? k).join('|'); if (box.dataset.k !== key || !box.firstChild) { box.dataset.k = key; put(box, kids); }
@@ -409,7 +412,8 @@ const charts = new Map();
 async function spark(s) {
   const box = $('spark'); if (!box) return;
   let pts = charts.get(s);
-  if (!pts || Date.now() - pts.at > 120e3) {
+  if (!pts || Date.now() - pts.at > (clockOf(s).open ? 120e3 : 1800e3)) { // 닫힌 장의 그림은 바뀌지 않으니 자주 받지 않는다
+    if (resting()) return;
     try {
       const j = await (await fetch('/api/chart?r=1d&s=' + encodeURIComponent(s), { signal: AbortSignal.timeout(12000) })).json();
       const tz = C.isKr(s) ? 'Asia/Seoul' : 'America/New_York', f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -432,38 +436,40 @@ function vSoon(k) {
   put($('panel'), e('div', { class: 'card soon' }, draw(h('svg', { viewBox: '0 0 96 96', 'aria-hidden': 'true' }, S)), e('h2', {}, T('soon')), e('p', { class: 'note' }, T(k + 'Soon'))));
 }
 
-// ---------------------------------------------------------------- 시세 새로 받기: 종목 화면은 10초마다, 화면이 가려지면 멈춘다
-const due = { main: 0, hold: 0 };
-let running = false;
+// ---------------------------------------------------------------- 시세 새로 받기: 얼마나 자주 받을지는 game-pace.js, 화면이 가려지면 멈춘다
+let opened = Date.now(), visit = now(), running = false; // opened: 지금 화면을 연 때, visit: 화면을 열거나 다시 돌아온 때(서버 시계)
 async function beat() {
-  if (document.hidden || running) return;
-  const t = Date.now(), want = new Set();
-  const anyOpen = (L) => L.some((s) => clockOf(s).open);
-  if (t >= due.main) {
-    if (view === 'stock') { want.add(sym); due.main = t + 10e3; }
-    else if (view === 'trade') { (R.syms || []).forEach((s) => want.add(s)); due.main = t + (anyOpen(R.syms || []) ? 20e3 : 60e3); }
-    else due.main = t + 60e3; // 홈은 아래의 보유 종목만 받는다
+  if (document.hidden || running || Date.now() < feed.rest) return;
+  const t = Date.now(), T1 = now(), need = new Map(), soon = [];
+  const add = (s, where) => { const g = every(where, t - opened, feed.load); if (!(need.get(s) <= g)) need.set(s, g); };
+  if (view === 'stock') add(sym, 'stock'); else if (view === 'trade') (R.syms || []).forEach((s) => add(s, 'list'));
+  Object.keys(G.pos).forEach((s) => add(s, 'hold'));
+  let any = false;
+  for (const [s, gapMs] of need) {
+    const wait = gap({ mk: marketOf(s), q: quotes[s], err: errors[s], open: clockOf(s).open, gapMs, fails: feed.fail, visit, now: T1 }), age = tried[s] ? t - tried[s] : Infinity;
+    if (age >= wait) { any = true; soon.push(s); } else if (age >= wait / 2) soon.push(s); // 곧 받을 종목은 한 번에 같이 받아 요청 수를 줄인다
   }
-  if (t >= due.hold) { const H = Object.keys(G.pos); H.forEach((s) => want.add(s)); due.hold = t + (anyOpen(H) ? (view === 'home' ? 20e3 : 30e3) : 120e3); }
-  if (!want.size) return;
+  if (!any) return;
   running = true;
-  try { await pull(want); } finally { running = false; }
+  const was = resting();
+  try { await pull(soon); } finally { running = false; }
   onPrices();
+  if (!was && resting()) say('guide', T('block.rest', { t: dayHm(feed.until, now()) }));
 }
 setInterval(() => { if (document.hidden) return; beat(); }, 1000);
 setInterval(() => { if (document.hidden) return; marketLine(); if (view === 'stock' && !busy) R.update?.(); }, 5000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { due.main = 0; due.hold = 0; beat(); } });
-addEventListener('online', () => { due.main = due.hold = 0; beat(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { visit = now(); beat(); } });
+addEventListener('online', () => { for (const s in errors) if (errors[s] === 'fail') delete tried[s]; beat(); });
 addEventListener('offline', () => say('guide', T('offline')));
 
 // ---------------------------------------------------------------- 테스트 사이트에만 있는 '장 열린 척' 연습(실제 사이트에는 파일이 없고 부르지도 않는다)
 if (TEST) import('./game-lab-practice.js').then((m) => {
   practice = m.default({ sim, quotes, isEn, e, btn, onPrices, targets: () => (view === 'stock' ? [sym] : Object.keys(G.pos)),
     change: (on) => {
-      for (const s of Object.keys(quotes)) delete quotes[s];
+      for (const s of Object.keys(quotes)) { delete quotes[s]; delete tried[s]; }
       if (!on) { const old = C.restore(read() || 'null'); G = old || C.newGame(); started = true; } // 저장해 둔 원래 기록으로 돌아간다
       level = C.level(C.total(G)); shownTotal = null; side = 'buy'; share = 50; amount = Math.floor(G.cash / 2);
-      setScene({}, 'fade'); refresh(); due.hold = 0; go(view); hello(); if (view === 'stock') spark(sym);
+      setScene({}, 'fade'); refresh(); go(view); hello(); if (view === 'stock') spark(sym);
     } });
   if (view !== 'title' && view !== 'intro' && !$('practice')) $('panel').prepend(practice());
 }, () => {});

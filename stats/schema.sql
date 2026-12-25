@@ -66,3 +66,6 @@ CREATE INDEX IF NOT EXISTS feedback_hash ON feedback (hash);
 -- 소개·검색용 페이지별 조회수(하루 × 페이지 × 기기) — 자세한 설명은 stats/migrate-6.sql
 CREATE TABLE IF NOT EXISTS pageviews (day TEXT NOT NULL, page TEXT NOT NULL, vid TEXT NOT NULL, views INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (day, page, vid));
 CREATE INDEX IF NOT EXISTS pageviews_page ON pageviews (page, day);
+
+-- 게임(파이어 생존기) 하루 사용량: 날짜(UTC)별 요청 수 한 줄. 표가 없으면 서버가 처음 셀 때 스스로 만든다(worker/game-budget.js)
+CREATE TABLE IF NOT EXISTS game_use (day TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0);
