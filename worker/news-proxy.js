@@ -1604,7 +1604,7 @@ async function yahooQuote(sym) {
 }
 // 서버는 요청 하나에서 밖으로 50번까지만 물어볼 수 있다(무료 한도, 저장소 확인도 센다). 예전에는 종목을 5~6개 더 담으면 이 수를 넘겨
 // 뒤쪽 종목이 늘 빈 값이었다('퇴사까지'가 계속 …로 남던 까닭) → 쉬는 중인지는 한 번만 확인하고, 묻는 횟수를 세어 남겨 가며 쓴다
-const QUOTE_CALLS = 40;
+const QUOTE_CALLS = 40, QUOTE_WAIT = 7000;
 export async function buildQuote(extra = [], only = false) {
   const syms = only ? [...new Set(extra)] : [...Object.keys(QUOTE_SYMBOLS), ...extra.filter((x) => !QUOTE_SYMBOLS[x])];
   const C = globalThis.caches?.default, seen = (u) => C?.match(new Request(u)).catch(() => null);
@@ -1618,18 +1618,23 @@ export async function buildQuote(extra = [], only = false) {
     catch (e) { if (QUOTE_SYMBOLS[s] || gate.off) throw e; take(); return nasdaqQuote(s, 'etf', gate); }
   };
   const yahoo = async (s) => { take(); return { ...(await yahooQuote(yahooSym(s))), symbol: s }; };
-  const v = (r) => (r.status === 'fulfilled' && r.value?.price != null ? r.value : null);
   const out = { at: new Date().toISOString() }, fx = only ? null : usdKrw().catch(() => null);
-  const fill = async (ask) => { const miss = syms.filter((s) => !out[s]), R = await Promise.allSettled(miss.map(ask)); miss.forEach((s, i) => { out[s] = v(R[i]); }); return syms.filter((s) => !out[s]).length; };
+  // 한 곳이 늦어도 전체가 기다리지 않게: 정한 시간이 되면 받은 만큼 먼저 보낸다(빠진 종목은 화면이 다시 묻는다)
+  const end = Date.now() + QUOTE_WAIT, late = (ms = end - Date.now()) => new Promise((ok) => setTimeout(ok, Math.max(0, ms), null));
+  const fill = async (ask, ms) => {
+    const miss = syms.filter((s) => !out[s]);
+    if (miss.length && Date.now() < end) await Promise.race([Promise.allSettled(miss.map((s) => ask(s).then((q) => { if (q?.price != null) out[s] ||= q; }))), late(Math.min(ms ?? Infinity, end - Date.now()))]);
+    return syms.filter((s) => !out[s]).length;
+  };
   for (const s of syms) out[s] = null;
   if (!gate.off && gate.down) out[syms[0]] = await nasdaq(syms[0]).catch(() => null); // 얼마 전에 끊겼으면 한 종목으로만 두드려 본다
-  let miss = await fill((s) => nasdaq(s).catch((e) => { if (gate.off) return yahoo(s); throw e; }));
-  if (miss && !gate.off && left >= miss * 3) { await sleep(300); miss = await fill(nasdaq); }
+  let miss = await fill((s) => nasdaq(s).catch((e) => { if (gate.off) return yahoo(s); throw e; }), 4000);
+  if (miss && miss <= 3 && !gate.off && left >= miss * 3) { await sleep(300); miss = await fill(nasdaq); }
   if (miss) miss = await fill(yahoo);
-  if (miss) { await sleep(300); await fill(yahoo); }
-  if (!only) out.fx = await fx;
+  if (miss && Date.now() < end - 1000) { await sleep(300); await fill(yahoo); }
+  if (!only) out.fx = await Promise.race([fx, late(Math.max(1500, end - Date.now()))]);
   if (only ? syms.every((s) => !out[s]) : !out.CRCA && !out.fx) throw new Error('시세를 받지 못했습니다');
-  return out;
+  return { ...out }; // 늦게 온 답이 보낸 뒤에 끼어들지 않게 복사해서 준다
 }
 
 // 실시간성이 중요해서 10초만 캐시

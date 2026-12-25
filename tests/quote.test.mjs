@@ -2,11 +2,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-let mode = 'ok', n = 0, asked = [];
+let mode = 'ok', n = 0, asked = [], slow = null;
 const hit = () => { if (++n > 50) throw new Error('Too many subrequests'); };
 globalThis.caches = { default: { match: async (q) => { hit(); return mode === 'rest' && /nasdaq-rest/.test(q.url) ? new Response('1') : undefined; }, put: async () => hit() } };
 globalThis.fetch = async (u) => {
   u = String(u); hit(); asked.push(u); await new Promise((r) => setTimeout(r, 1));
+  if (slow?.test(u)) await new Promise((r) => setTimeout(r, 30000).unref?.());
   if (/nasdaq/.test(u)) return mode === 'fail' ? new Response('x', { status: 503 }) : Response.json({ data: /(VOO|SCHD|QQQ).*stocks/.test(u) ? null : { primaryData: { lastSalePrice: '$10', netChange: '1', percentageChange: '1%' }, marketStatus: 'Open' } });
   return Response.json({ chart: { result: [{ meta: { regularMarketPrice: 10, regularMarketTime: 1e9, chartPreviousClose: 9 }, timestamp: [], indicators: { quote: [{}] } }] } });
 };
@@ -25,4 +26,9 @@ test('b=0은 물어본 종목만, 보유 종목(앞쪽)이 12개 안에 들고, 
   const q = await run('rest', 3, true); assert.deepEqual(Object.keys(q).sort(), ['BRK.B', 'KO', 'PEP', 'at']); assert.equal(q['BRK.B'].symbol, 'BRK.B'); assert.ok(asked.some((u) => u.includes('BRK-B')));
   mode = 'rest'; n = 0; const c = { match: async () => undefined, put: async () => {} }, ask = async (x) => (await handleQuote(new URL('https://x.test/api/quote?x=' + x), c, {}, { waitUntil: () => {} })).json();
   const j = await ask(['ZM', ...L].join(',')); assert.ok(j.ZM?.price); assert.equal('COIN' in j, false); n = 0; assert.ok((await ask('')).CRCA.price);
+});
+test('시세 제공처가 답하지 않아도 7초 남짓이면 받은 만큼 보낸다', async () => {
+  const time = async (re, m, k) => { slow = re; const t = Date.now(), keep = setInterval(() => {}, 1000), q = await run(m, k).catch((e) => e); clearInterval(keep); slow = null; return [Date.now() - t, q]; };
+  const [[a, A], [b, B]] = [...(await Promise.all([time(/nasdaq/, 'ok', 0)])), await time(/chart\/KO/, 'rest', 4)];
+  assert.ok(a < 6000, String(a)); assert.ok(A.CRCA?.price && A.GH?.price); assert.ok(b < 9000, String(b)); assert.equal(B.KO, null); assert.ok(B.CRCA?.price && B.fx?.rate);
 });
