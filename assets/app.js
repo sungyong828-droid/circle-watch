@@ -3119,10 +3119,12 @@
     if (!F || !Q?.fx?.rate) return null;
     const fx = Q.fx.rate;
     const rows = [];
+    let old = Infinity; // 지난번에 받아 둔 시세를 쓴 종목이 있으면 그중 가장 오래된 시각
     for (const p of F.positions) {
       const kr = krTk(p.ticker), q = kr ? state.krq?.[p.ticker] : Q[p.ticker];
       const price = overrides[p.ticker] ?? q?.price;
       if (price == null) return null;
+      if (q?.stale) old = Math.min(old, Date.parse(q.since || 0) || 0);
       const f = kr ? 1 / fx : 1; // 한국 종목: 가격·평단이 원
       rows.push({ ...p, q, kr, px: price, valueUsd: p.shares * price * f, costUsd: p.shares * p.avg * f, todayUsd: q?.prevClose != null ? p.shares * (price - q.prevClose) * f : 0 });
     }
@@ -3144,6 +3146,7 @@
       F, rows, main, q: main.q, px: main.px, fx, valueUsd, valueKrw, costUsd, costKrw, gainUsd, gainKrw, gainPct: gainUsd / costUsd,
       tax, netKrw, basis, progress: basis / F.goal, remainKrw: F.goal - basis, needPx, needPct: needPx / main.px - 1,
       needAll: needValueKrw / valueKrw - 1, todayKrw: sum('todayUsd') * fx,
+      old: Date.now() - old > 30 * 60e3 ? old : 0,
     };
   }
 
@@ -3158,7 +3161,7 @@
   }
 
   function recordFireHistory(c) {
-    if (!c) return;
+    if (!c || c.old) return; // 지난 시세로 오늘 기록을 남기지 않는다
     if (DEMO && fireHist.length < 2) {
       fireHist = Array.from({ length: 60 }, (_, i) => { const p = c.progress * (0.82 + 0.18 * (i / 59)) * (1 + 0.025 * Math.sin(i / 4)); return { d: addDays(isoToday(), i - 59), p: +p.toFixed(5), v: Math.round(p * c.F.goal) }; });
       return;
@@ -3171,6 +3174,7 @@
   }
 
   // 헤더의 🔥 버튼: 보유 정보가 있는 기기에서만 진행률을 보여준다
+  const oldAt = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${hm(t)}`; };
   // 홈 상단 '퇴사까지 · 배당금' 두 칸(값만 바꾼다)
   function renderHomeFire() {
     if (!document.getElementById('home-fire')) return;
@@ -3178,7 +3182,7 @@
     document.querySelector('.hf-fire')?.classList.toggle('hf-empty', !fireCfg);
     document.querySelector('.hf-div')?.classList.toggle('hf-empty', !divCfg);
     setText('hf-fire-v', fc ? `${(Math.max(0, fc.progress) * 100).toFixed(1)}%` : fireCfg ? '…' : (EN ? '+ Set up' : '+ 입력하기'));
-    setText('hf-fire-s', fc ? `${EN ? 'Goal' : '목표'} ${wonFull(fc.F.goal)} · ${EN ? 'left' : '남은'} ${(Math.max(0, 1 - fc.progress) * 100).toFixed(1)}%` : (EN ? 'Enter holdings to calculate' : '보유 정보를 넣으면 계산돼요'));
+    setText('hf-fire-s', fc?.old && !quoteInflight ? (EN ? `Prices as of ${oldAt(fc.old)}` : `${oldAt(fc.old)} 시세 기준`) : fc ? `${EN ? 'Goal' : '목표'} ${wonFull(fc.F.goal)} · ${EN ? 'left' : '남은'} ${(Math.max(0, 1 - fc.progress) * 100).toFixed(1)}%` : (EN ? 'Enter holdings to calculate' : '보유 정보를 넣으면 계산돼요'));
     const dc = divCfg ? divCalc() : null;
     const ready = dc && !dc.missing.length;
     const dv = document.getElementById('hf-div-v');
@@ -4759,7 +4763,7 @@
   const MILE_KEY = 'cw.fireMile', MILES = [5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
   let mileShown = false;
   function checkMilestone(c) {
-    if (DEMO || !c || !fireCfg || mileShown || !(c.progress >= 0)) return; // 예시 포트폴리오에선 축하 창 없음
+    if (DEMO || !c || c.old || !fireCfg || mileShown || !(c.progress >= 0)) return; // 예시 포트폴리오에선 축하 창 없음
     const hit = MILES.filter((m) => c.progress * 100 >= m).at(-1) || 0, M = readJSON(MILE_KEY, null);
     if (!M || M.goal !== fireCfg.goal) { writeJSON(MILE_KEY, { m: hit, goal: fireCfg.goal }); return; }
     if (hit <= M.m) return;
@@ -4959,7 +4963,7 @@
         </div>
         ${est ? `<div class="fire-est"><span class="tone px"><span class="live-dot"></span>24시간 추정</span>
           <div>바이낸스 CRCL <b>$${est.crcl.toFixed(2)}</b> (<span class="${cls(est.move)}">${pct(est.move, 2)}</span>, 정규장 종가 대비)${est.prices.CRCA ? ` → CRCA 추정 <b>$${est.prices.CRCA.toFixed(2)}</b>` : ''} · 달성률 <b>${estC ? (Math.max(0, estC.progress) * 100).toFixed(1) + '%' : '–'}</b></div></div>` : ''}
-        <p class="note">시세 ${esc(etStamp(c.q?.time))} · 환율 ${esc(state.quote.fx.source || '')} ${state.quote.fx.time ? hm(Date.parse(state.quote.fx.time)) : ''} 기준${F.buyFx ? '' : ' · 손익은 현재 환율로 환산'}${c.tax > 0 ? ` · 예상 양도세 ${wonFull(c.tax)}` : ''}</p>`,
+        <p class="note">${c.old ? (EN ? `Some prices are from ${oldAt(c.old)} · ` : `일부 종목은 ${oldAt(c.old)}에 받은 시세 · `) : ''}시세 ${esc(etStamp(c.q?.time))} · 환율 ${esc(state.quote.fx.source || '')} ${state.quote.fx.time ? hm(Date.parse(state.quote.fx.time)) : ''} 기준${F.buyFx ? '' : ' · 손익은 현재 환율로 환산'}${c.tax > 0 ? ` · 예상 양도세 ${wonFull(c.tax)}` : ''}</p>`,
     });
     // 슬라이더를 끄는 중이면 시뮬레이터는 다시 그리지 않는다
     if (document.activeElement?.id !== 'sim-range') renderFireSim(c);
@@ -6260,27 +6264,67 @@ ${what.join(' · ')}
   // 시세(보유 종목·경쟁사·환율): Fire 화면이거나 CRCL 외 종목을 보고 있을 때 15초마다
   let quoteInflight = null, quoteAgain = null;
   function loadQuote() { return (quoteInflight ||= fetchQuote().finally(() => { quoteInflight = null; })); }
+  // 보유 종목의 마지막 시세·환율은 화면 저장본(용량이 크면 지워짐, 3일)과 따로 작게 남긴다 → 다시 열면 기다리지 않고 바로 계산해 보여 준다
+  const FQ_KEY = 'cw.fireQuote', FQ_DAYS = 14;
+  const heldPos = () => (fireCfg?.positions || []).map((p) => p.ticker);
+  const heldQ = (t) => (krTk(t) ? state.krq?.[t] : state.quote?.[t]);
+  function keepHeldQuote() {
+    if (DEMO || !fireCfg || !state.quote?.fx?.rate) return;
+    const q = {};
+    for (const t of heldPos()) { const x = heldQ(t); if (x?.price != null) q[t] = { symbol: t, name: x.name, price: x.price, prevClose: x.prevClose ?? null, regularClose: x.regularClose ?? null, pct: x.pct ?? null, change: x.change ?? null, status: x.status, time: x.time, since: x.since || new Date().toISOString() }; }
+    writeJSON(FQ_KEY, { fx: state.quote.fx, q });
+  }
+  function fillHeldQuote() {
+    if (DEMO || !fireCfg) return;
+    const S = readJSON(FQ_KEY, null);
+    if (!S?.q || !(S.fx?.rate > 0)) return;
+    state.quote ||= { at: new Date(0).toISOString() };
+    state.quote.fx ||= S.fx;
+    for (const t of heldPos()) {
+      const x = S.q[t], age = Date.now() - Date.parse(x?.since || 0);
+      if (!(x?.price > 0) || heldQ(t)?.price != null || !(age < FQ_DAYS * 864e5)) continue;
+      const v = { ...x, stale: true, ...(age > 12 * 36e5 ? { prevClose: null } : {}) }; // 어제 것으로 '오늘 얼마 올랐는지'를 말하지 않는다
+      if (krTk(t)) state.krq = { ...(state.krq || {}), [t]: v }; else state.quote[t] = v;
+    }
+  }
+  const paintHeld = () => { try { keepHeldQuote(); updateFireChip(); renderHomeFire(); } catch (e) { console.error(e); } };
+  // 그래도 못 받은 보유 종목만 잠깐 뒤 다시 묻는다(잇달아 세 번까지)
+  let heldTry = 0, heldTimer = null;
+  function askHeldAgain() {
+    const miss = heldPos().filter((t) => !krTk(t) && (heldQ(t)?.price == null || heldQ(t).stale)).slice(0, 12);
+    if (!miss.length) { heldTry = 0; return; }
+    if (heldTimer || heldTry >= 3) return;
+    heldTimer = setTimeout(async () => {
+      heldTimer = null; heldTry++;
+      try { const j = await getJ(`${NEWS_API}/quote?x=${miss.join(',')}&b=0`, 10000); for (const t of miss) if (j[t]?.price != null && state.quote) state.quote[t] = j[t]; paintHeld(); if (state.view === 'fire') renderFire(); } catch {}
+      askHeldAgain();
+    }, 2500 * (heldTry + 1));
+  }
   async function fetchQuote() {
     try {
-      const extra = [...new Set([...WATCH.filter((x) => STOCK_INFO[x]?.custom && US_SYM.test(x)), ...fireExtraSyms()])];
+      const extra = [...new Set([...fireExtraSyms(), ...WATCH.filter((x) => STOCK_INFO[x]?.custom && US_SYM.test(x))])]; // 서버는 앞에서 12개까지 → 보유 종목부터
       const kr = [...new Set([...WATCH.filter(isKR), ...(fireCfg?.positions || []).map((p) => p.ticker).filter(isKR)])].slice(0, 20);
-      const krP = kr.length ? getJ(`${NEWS_API}/krquote?s=${kr.join(',')}`, 10000).then((k) => { if (!k.error) state.krq = { ...(state.krq || {}), ...k }; }).catch(() => {}) : null;
-      const j = await getJ(`${NEWS_API}/quote${extra.length ? `?x=${extra.join(',')}` : ''}`, 15000);
-      await krP;
+      const krP = kr.length ? getJ(`${NEWS_API}/krquote?s=${kr.join(',')}`, 10000).then((k) => { if (!k.error) { state.krq = { ...(state.krq || {}), ...Object.fromEntries(Object.entries(k).filter(([, v]) => v != null)) }; paintHeld(); } }).catch(() => {}) : null;
+      const j = await getJ(`${NEWS_API}/quote${extra.length ? `?x=${extra.slice(0, 12).join(',')}` : ''}`, 15000);
       if (j.error) throw new Error(j.error);
       // 서버가 이번에 일부 종목(예: CRCA)을 못 받아 빈 값이면 방금까지 보던 값을 그대로 둔다(가격이 '–'로 깜빡이지 않게).
       // 서버가 준 묵은 저장값이 지금 화면 값보다 오래됐으면 화면 값을 유지
       const P = state.quote;
-      if (P && Date.parse(j.at || 0) < Date.parse(P.at || 0)) { state.quoteErr = false; return; }
-      if (P) for (const [k, v] of Object.entries(P)) { const S = v?.since || P.at; if (k !== 'at' && v && j[k] == null && Date.parse(j.at) - Date.parse(S || 0) < 30 * 60e3) j[k] = { ...v, stale: true, since: S }; }
+      if (P && Date.parse(j.at || 0) < Date.parse(P.at || 0)) { state.quoteErr = false; await krP; return; }
+      const held = new Set(heldPos()), HOLD = FQ_DAYS * 864e5; // 보유 종목은 하나만 비어도 계산이 안 되므로 마지막 값을 더 오래 쓴다(지난 시세라고 적는다)
+      j.fx ||= P?.fx;
+      if (P) for (const [k, v] of Object.entries(P)) { const S = v?.since || P.at; if (k !== 'at' && v && j[k] == null && Date.parse(j.at) - Date.parse(S || 0) < (held.has(k) ? HOLD : 30 * 60e3)) j[k] = { ...v, stale: true, since: S }; }
       state.quote = j;
       for (const sym of Object.keys(live)) applyLive(sym); // 방금 들어온 실시간 체결가가 더 최신이면 유지
       state.quoteErr = false;
+      paintHeld(); // 한국 종목 시세를 기다리지 않고 먼저
+      askHeldAgain();
       try { paintPx(); updateTbNow(); if (BN24[state.stock]) paintStock(); } catch {} // 전날 종가가 바뀌었으면 바이낸스 종목의 등락률도 같이
       // 한동안 아무도 안 봤으면 서버가 저장해 둔 옛 시세(몇 시간 전 값일 수 있음)를 먼저 준다 → 4초 뒤 새 값으로 한 번 더 받는다
       if (Date.now() - Date.parse(j.at || 0) > 60000 && !quoteAgain) {
         quoteAgain = setTimeout(() => { quoteAgain = null; loadQuote().then(() => { renderFire(); renderSummary(); renderHomeFire(); renderStockSwitch(); if (isOther()) { paintStock(); renderSSummary(); } }).catch(() => {}); }, 4000);
       }
+      await krP;
     } catch (e) {
       state.quoteErr = true;
       if (!state.quote) throw e;
@@ -6851,7 +6895,7 @@ ${what.join(' · ')}
       <svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[ic]}</svg><span>${label}</span>${ic === 'news' ? '<b class="tab-badge" id="news-badge" hidden></b>' : ''}</button>`;
     // 종목 묶음 안에서는 위에 종목 이름이 있으니 탭 이름은 짧게(차트·실적·뉴스)
     const short = ([v, label, ic]) => [v, ic === 'chart' ? (EN ? 'Chart' : '차트') : ic === 'earn' ? (label === '분배금' ? label : EN ? 'Earnings' : '실적') : ic === 'news' ? (EN ? 'News' : '뉴스') : label, ic];
-    const rest = tabs.filter(([v]) => v !== 'home').map(short), nm = isKR(sym) ? (S.name || sym).replace(/\s+/g, '') : sym === 'CRCA' ? 'CRCL' : sym;
+    const rest = tabs.filter(([v]) => v !== 'home').map(short), nm = isKR(sym) ? (S.name || sym).replace(/\s+/g, '') : sym;
     nav.classList.add('tb2');
     nav.style.setProperty('--tabs', rest.length);
     nav.style.setProperty('--sc', S.color || 'var(--accent)');
@@ -6860,7 +6904,7 @@ ${what.join(' · ')}
     nav.classList.remove('tb2');
     nav.style.setProperty('--tabs', tabs.length);
     nav.style.setProperty('--sc', /^#|^rgb/.test(S.color || '') ? S.color : 'var(--accent)');
-    const full = isKR(sym) ? S.name || sym : sym === 'CRCA' ? 'CRCL' : sym; // 미국은 티커만, 한국은 종목명
+    const full = isKR(sym) ? S.name || sym : sym; // 미국은 티커만, 한국은 종목명
     nav.innerHTML = `<button type="button" class="tb-now" data-stocksheet="1" aria-label="${EN ? `Stock screens: ${esc(full)} — change stock` : `종목 화면: ${esc(full)} — 종목 바꾸기`}"><i class="tb-dot" aria-hidden="true"></i><span class="tb-cap">${EN ? 'Viewing' : '지금 종목'}</span><b class="tb-nm">${esc(full)}</b><span class="tb-px" id="tb-px"></span><span class="tb-sw">${EN ? 'Change' : '바꾸기'} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></span></button><div class="tb-row">${tabs.map(([v, label, ic]) => btn([v, v === 'home' ? label : short([v, label, ic])[1], ic])).join('')}</div>`;
     updateTbNow();
     updateNewsBadge();
@@ -9683,6 +9727,7 @@ ${what.join(' · ')}
     state.quote ||= {};
     const q = (state.quote[sym] ||= { symbol: sym, price: L.price }); // Nasdaq 시세보다 먼저 오면 체결가로 먼저 채운다 // 20초 넘게 체결이 없으면 Nasdaq 값을 그대로 쓴다
     q.price = L.price;
+    if (q.stale) { delete q.stale; delete q.since; } // 방금 체결된 값이니 더는 지난 시세가 아니다
     if (L.pct != null && isFinite(L.pct)) q.pct = L.pct;
     if (L.change != null && isFinite(L.change)) q.change = L.change;
   }
@@ -10660,6 +10705,7 @@ ${what.join(' · ')}
   { const lb = document.getElementById('lang-btn'); if (lb) { lb.textContent = EN ? 'KO' : 'EN'; lb.setAttribute('aria-label', EN ? '한국어로 보기' : 'View in English'); lb.setAttribute('lang', EN ? 'ko' : 'en'); } }
   const firstVisit = (() => { try { return !localStorage.getItem('cw.snapshot.v1'); } catch { return false; } })();
   const fromSnap = loadSnapshot();
+  try { fillHeldQuote(); } catch (e) { console.error(e); }
   state.booting = true;
   updateBasisBtn();
   renderFireSet();

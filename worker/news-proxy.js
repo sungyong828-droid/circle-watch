@@ -583,12 +583,13 @@ const NASDAQ_HEADERS = { 'user-agent': BROWSER_UA, accept: 'application/json, te
 const NASDAQ_REST = 'https://cache.internal/nasdaq-rest?v=1';
 // 6시간 안에 끊긴 적이 있으면: 1시간에 한 번만, 2초까지만 다시 두드려 본다(10분마다 최대 8초씩 기다리면 '퇴사까지' 시세가 그만큼 늦게 뜬다). 6시간 동안 안 끊기면 원래대로
 const NASDAQ_DOWN = 'https://cache.internal/nasdaq-down?v=1';
-const nasdaqJson = async (path) => {
+// gate: 여러 종목을 한꺼번에 물을 때 '쉬는 중인지'를 밖에서 한 번만 확인하고 넘긴다. 끊기면 gate.off를 켜고 기록도 한 번만 남긴다
+const nasdaqJson = async (path, gate) => {
   const C = globalThis.caches?.default;
-  if (C && (await C.match(new Request(NASDAQ_REST)).catch(() => null))) throw new Error('nasdaq 쉬는 중');
-  const down = !!(C && (await C.match(new Request(NASDAQ_DOWN)).catch(() => null)));
+  if (!gate && C && (await C.match(new Request(NASDAQ_REST)).catch(() => null))) throw new Error('nasdaq 쉬는 중');
+  const down = gate ? gate.down : !!(C && (await C.match(new Request(NASDAQ_DOWN)).catch(() => null)));
   const mark = (url, sec) => C?.put(new Request(url), new Response('1', { headers: { 'cache-control': `public, max-age=${sec}` } })).catch(() => {});
-  const rest = () => Promise.all([mark(NASDAQ_REST, down ? 3600 : 600), mark(NASDAQ_DOWN, 21600)]);
+  const rest = async () => { if (gate?.off) return; if (gate) gate.off = true; await Promise.all([mark(NASDAQ_REST, down ? 3600 : 600), mark(NASDAQ_DOWN, 21600)]); };
   let r;
   try { r = await fetch(`https://api.nasdaq.com/api/${path}`, { headers: NASDAQ_HEADERS, signal: AbortSignal.timeout(down ? 2000 : 8000) }); } catch (e) { await rest(); throw e; }
   if (!r.ok) { if (r.status >= 500 || r.status === 403) await rest(); throw new Error('nasdaq ' + r.status); }
@@ -1553,8 +1554,8 @@ export async function handleEarnLive(url, cache, cors, ctx, env) {
 const QUOTE_SYMBOLS = { CRCA: 'etf', CRCL: 'stocks', JOBY: 'stocks', ACHR: 'stocks', SPCX: 'stocks', RKLB: 'stocks', TEM: 'stocks', GH: 'stocks' };
 const num = (s) => { const n = parseFloat(String(s ?? '').replace(/[^0-9.\-]/g, '')); return isFinite(n) ? n : null; };
 
-async function nasdaqQuote(sym, cls) {
-  const d = await nasdaqJson(`quote/${sym}/info?assetclass=${cls}`);
+async function nasdaqQuote(sym, cls, gate) {
+  const d = await nasdaqJson(`quote/${sym}/info?assetclass=${cls}`, gate);
   if (!d?.primaryData || num(d.primaryData.lastSalePrice) == null) throw new Error(`nasdaq quote ${sym}/${cls} 없음`);
   const p = d?.primaryData || {}, s = d?.secondaryData || {};
   const price = num(p.lastSalePrice);
@@ -1601,21 +1602,33 @@ async function yahooQuote(sym) {
     pct: price != null && base ? price / base - 1 : null, prevClose: base, regularClose: ext ? reg : null, status, time: T[i] ? new Date(T[i] * 1000).toISOString() : '', realtime: false, src: 'yahoo',
   };
 }
-export async function buildQuote(extra = []) {
-  const syms = [...Object.keys(QUOTE_SYMBOLS), ...extra.filter((x) => !QUOTE_SYMBOLS[x])];
-  const one = (s) => (QUOTE_SYMBOLS[s] ? nasdaqQuote(s, QUOTE_SYMBOLS[s]) : nasdaqQuote(s, 'stocks').catch(() => nasdaqQuote(s, 'etf')));
-  const res = await Promise.allSettled([...syms.map(one), usdKrw()]);
-  const v = (r) => (r.status === 'fulfilled' ? r.value : null);
-  const out = { at: new Date().toISOString(), fx: v(res.at(-1)) };
-  syms.forEach((s, i) => { out[s] = v(res[i]); });
-  const miss = syms.filter((s) => !out[s]);
-  if (miss.length) {
-    const resting = await globalThis.caches?.default.match(new Request(NASDAQ_REST)).catch(() => null); // Nasdaq을 쉬는 중이면 기다릴 이유가 없다 → 바로 Yahoo
-    if (!resting) await sleep(300);
-    const again = await Promise.allSettled(miss.map((s) => one(s).catch(() => yahooQuote(s))));
-    miss.forEach((s, i) => { out[s] = v(again[i]); });
-  }
-  if (!out.CRCA && !out.fx) throw new Error('시세를 받지 못했습니다');
+// 서버는 요청 하나에서 밖으로 50번까지만 물어볼 수 있다(무료 한도, 저장소 확인도 센다). 예전에는 종목을 5~6개 더 담으면 이 수를 넘겨
+// 뒤쪽 종목이 늘 빈 값이었다('퇴사까지'가 계속 …로 남던 까닭) → 쉬는 중인지는 한 번만 확인하고, 묻는 횟수를 세어 남겨 가며 쓴다
+const QUOTE_CALLS = 40;
+export async function buildQuote(extra = [], only = false) {
+  const syms = only ? [...new Set(extra)] : [...Object.keys(QUOTE_SYMBOLS), ...extra.filter((x) => !QUOTE_SYMBOLS[x])];
+  const C = globalThis.caches?.default, seen = (u) => C?.match(new Request(u)).catch(() => null);
+  const [resting, down] = await Promise.all([seen(NASDAQ_REST), seen(NASDAQ_DOWN)]);
+  let left = QUOTE_CALLS - (only ? 0 : 2);
+  const gate = { down: !!down, off: !!resting }, take = () => { if (left <= 0) throw new Error('묻는 횟수를 다 썼어요'); left--; };
+  const nasdaq = async (s) => {
+    if (gate.off) throw new Error('nasdaq 쉬는 중');
+    take();
+    try { return await nasdaqQuote(s, QUOTE_SYMBOLS[s] || 'stocks', gate); }
+    catch (e) { if (QUOTE_SYMBOLS[s] || gate.off) throw e; take(); return nasdaqQuote(s, 'etf', gate); }
+  };
+  const yahoo = async (s) => { take(); return { ...(await yahooQuote(yahooSym(s))), symbol: s }; };
+  const v = (r) => (r.status === 'fulfilled' && r.value?.price != null ? r.value : null);
+  const out = { at: new Date().toISOString() }, fx = only ? null : usdKrw().catch(() => null);
+  const fill = async (ask) => { const miss = syms.filter((s) => !out[s]), R = await Promise.allSettled(miss.map(ask)); miss.forEach((s, i) => { out[s] = v(R[i]); }); return syms.filter((s) => !out[s]).length; };
+  for (const s of syms) out[s] = null;
+  if (!gate.off && gate.down) out[syms[0]] = await nasdaq(syms[0]).catch(() => null); // 얼마 전에 끊겼으면 한 종목으로만 두드려 본다
+  let miss = await fill((s) => nasdaq(s).catch((e) => { if (gate.off) return yahoo(s); throw e; }));
+  if (miss && !gate.off && left >= miss * 3) { await sleep(300); miss = await fill(nasdaq); }
+  if (miss) miss = await fill(yahoo);
+  if (miss) { await sleep(300); await fill(yahoo); }
+  if (!only) out.fx = await fx;
+  if (only ? syms.every((s) => !out[s]) : !out.CRCA && !out.fx) throw new Error('시세를 받지 못했습니다');
   return out;
 }
 
@@ -1623,11 +1636,12 @@ export async function buildQuote(extra = []) {
 export async function handleQuote(url, cache, cors, ctx) {
   // 8초 안이면 그대로, 하루 안이면 저장값을 즉시 주고 뒤에서 갱신(Nasdaq 8종목 조회는 3~4초 걸림).
   // 방문이 뜸해도 첫 화면이 3~4초 기다리지 않게 — 앱은 1분마다 다시 묻기 때문에 묵은 값은 곧 새 값으로 바뀐다
-  const extra = [...new Set(String(url.searchParams.get('x') || '').toUpperCase().split(',').filter((x) => SYM_RE.test(x)))].sort().slice(0, 12);
-  return swr(cache, ctx, `${url.origin}/quote?v=swr2&x=${extra.join(',')}`, {
+  const extra = [...new Set(String(url.searchParams.get('x') || '').toUpperCase().split(',').filter((x) => SYM_RE.test(x)))].slice(0, 12).sort(); // 앞에 온 종목(보유 종목)부터 12개
+  const only = url.searchParams.get('b') === '0' && extra.length > 0; // b=0: 기본 종목 없이 물어본 종목만
+  return swr(cache, ctx, `${url.origin}/quote?v=swr3&x=${extra.join(',')}${only ? '&b=0' : ''}`, {
     freshSec: 8, keepSec: 86400, cors,
     build: async (prev) => {
-      const out = await buildQuote(extra);
+      const out = await buildQuote(extra, only);
       // 다시 물어도 못 받은 종목은 30분 안의 직전 값을 '묵은 값'으로 남긴다(빈칸 대신)
       const P = prev ? await prev.json().catch(() => null) : null;
       // since = 그 값을 실제로 받은 시각(남긴 값을 또 남겨도 30분이 지나면 빈칸으로)
