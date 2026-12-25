@@ -18,6 +18,12 @@
 - 게임 아이디와 기록은 '내 아이디 관리'에서 직접 지울 수 있고, 개인정보 처리방침과 이용 안내에 게임 내용을 추가했어요 <!-- EN You can delete your game ID and data yourself under Manage my ID, and the privacy policy and terms now cover the game. -->
 - 관리자 화면에서 불편한 게임 아이디를 순위표에서 가릴 수 있게 추가 <!-- internal -->
 - 게임 악용 막기: 돌려 쓴 욕설 거르기, 순위표에서 신고(세 사람이면 자동으로 이름 가림), 같은 인터넷·브라우저의 정식 랭킹 참가 한 주 세 번, 몰릴 때 새 참가부터 멈춤, 관리자 화면에 오늘 사용량 <!-- internal -->
+- USDC 화면의 달러 스테이블코인 목록이 공급량이 많은 순서로 나와요. 공급량이 바뀌면 순서도 바로 따라 바뀌어요 <!-- EN The dollar stablecoin list on the USDC tab is now ranked by supply, and the order updates as supply changes. -->
+
+## v2026.12.25-3 — 2026-12-25
+
+[이 버전 보기](https://f0dc4a1a.my-fire-portfolio.pages.dev) · 커밋 `3467c95`
+
 - 뉴스 화면 맨 위에 '이슈 한눈에'가 생겼어요. 모든 종목의 최근 2주 기사를 실적, 계약, 규제 같은 이슈별로 묶고 지금 상태를 한 줄로 보여 줘요 <!-- EN The News tab now opens with an “at a glance” card for every stock: the last two weeks of stories grouped by topic, with a one-line status. -->
 - 영어 기사 제목의 한국어 번역과 한 줄 요약이 다시 나와요 <!-- EN Korean translations of headlines and one-line summaries are back. -->
 - 뉴스에서 소송 참가자 모집 광고와 시세 페이지를 걸러내고, 남의 회사 보도자료를 '공식 발표'에서 제외 <!-- internal -->

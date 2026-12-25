@@ -1374,6 +1374,8 @@
       return `<tr${hl}><td class="name"><b>${r.sym}</b><span>${esc(r.issuer)}</span></td><td>${supply}</td>${share}
         <td class="${cls(r.ch1, 5e-5)}">${r.ch1 == null ? '–' : Math.abs(r.ch1) < 5e-5 ? '0.00%' : pct(r.ch1, Math.abs(r.ch1) < 0.001 ? 2 : 1)}</td><td class="${cls(r.ch7, 5e-5)}">${pct(r.ch7)}</td><td class="${cls(r.ch30, 5e-5)}">${pct(r.ch30)}</td></tr>`;
     };
+    const shown = (r) => (r.sym === 'USDC' && usdcOfficial) || r.supply || 0; // 화면에 보이는 공급량(USDC는 서클 공식 값)으로 많은 순
+    const ranked = [...s.rows].sort((a, b) => shown(b) - shown(a));
     const x = delta('usdcShare', { mode: 'pp' });
     const SH = usdcShareSeries();
     card('stables', {
@@ -1387,7 +1389,7 @@
         <div class="chart short"><canvas id="cv-ushare" role="img" aria-label="${EN ? 'USDC share trend' : 'USDC 점유율 추이'}"></canvas></div>` : ''}
         <div class="tbl-wrap"><table>
           <thead><tr><th>달러 스테이블코인</th><th>공급량</th><th>점유율</th><th>1일</th><th>7일</th><th>30일</th></tr></thead>
-          <tbody>${s.rows.map((r) => row(r, false)).join('')}
+          <tbody>${ranked.map((r) => row(r, false)).join('')}
             <tr class="sub-h"><th>서클 자체 상품 · 비교</th><th>공급량</th><th></th><th>1일</th><th>7일</th><th>30일</th></tr>
             ${s.products.map((r) => row(r, true)).join('')}
           </tbody></table></div>`,

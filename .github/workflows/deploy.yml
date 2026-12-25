@@ -110,7 +110,7 @@ jobs:
         run: python deploy.py prod --yes
       - name: 업데이트 소식 파일 저장
         run: |
-          git add assets/whatsnew.js
+          git add assets/whatsnew.js worker/daily-tpl.js # 둘 다 build.py가 다시 만든다 — 하나라도 남기면 아래 pull이 멈춘다
           git diff --cached --quiet || git commit -m "Update what's-new data"
           git pull --rebase origin main
           git push origin HEAD:main --follow-tags
