@@ -176,7 +176,18 @@ def main():
         raise
 
 
+def check_game_store():
+    """게임 저장소(GAME)를 실제 사이트에 연결하지 않은 채 배포하면 참가·랭킹이 '준비 중'으로만 나온다 → 올리기 전에 멈춘다"""
+    top = open(os.path.join(ROOT, 'wrangler.toml'), encoding='utf-8').read().replace('\r', '').split('\n[env.')[0].split('\n[[env.')[0]
+    if 'binding = "GAME"' not in top:
+        sys.exit('실제 사이트용 게임 저장소가 아직 없어요. 저장소를 만들어 wrangler.toml 위쪽(실제 설정)에 GAME으로 연결한 뒤 다시 배포해 주세요.')
+    if 'fire-game-test' in top:
+        sys.exit('실제 사이트에 테스트용 게임 저장소가 연결돼 있어요. 실제 사이트용으로 바꿔 주세요.')
+
+
 def deploy(target):
+    if target == 'prod':
+        check_game_store()
     os.environ['FP_LAB'] = '1' if target == 'test' else '0'  # 게임 칭호 미리 보기(/game-lab)는 테스트 사이트에만
     run([sys.executable, 'build.py'])
     ver = head()

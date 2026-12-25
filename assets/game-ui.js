@@ -1,18 +1,19 @@
 // 파이어 생존기 — 화면. 돈 계산은 game-core.js, 시세는 game-feed.js, 그림은 game-scene.js가 맡는다.
 // 바깥에서 온 글자(종목 이름·검색어)는 append/textContent로만 넣는다. innerHTML은 쓰지 않는다(/game의 보안 설정도 막는다).
-import account from './game-account.js';
+import account, { ask } from './game-account.js';
 import * as C from './game-core.js';
 import { D, T, clock, dayHm, hm, isEn, lang, num, pct, price, qty, setLang, span, won, wonFull } from './game-i18n.js';
 import { badge, clockOf, errors, feed, fxRate, isOpen, now, pull, quotes, resting, sim, tried } from './game-feed.js';
 import { marketOf, session } from './game-market.js';
 import { SLOW_MS, every, gap } from './game-pace.js';
+import ranking from './game-rank.js';
 import { baseMood, confetti, LOOKS, portrait, scene, setMood } from './game-scene.js';
 import { info, load as loadList, search, why } from './game-search.js';
 import { draw, el, h, pa, rc, st } from './game-svg.js';
 
 const $ = (id) => document.getElementById(id);
 const TEST = location.hostname !== 'my-fire-portfolio.pages.dev';
-let people = null; // 테스트 사이트의 달력·랭킹 미리 보기
+let people = null; // 테스트 사이트의 달력 미리 보기
 let practice = null; // 테스트 사이트의 '장 열린 척' 연습 칸을 그리는 함수
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 function e(tag, p, ...kids) {
@@ -33,14 +34,15 @@ const tone = (x) => (x > 1e-9 ? 'up' : x < -1e-9 ? 'down' : '');
 const KEY = 'fpg.save.v1';
 let canSave = true;
 const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
-// 아이디로 참가하면 서버가 준 기록(acc.me.state)으로 놀고, 혼자 하던 기록은 그대로 둔다. 아직 테스트 사이트에서만 연다
-const acc = TEST ? account({ e, btn, put, say: (...a) => say(...a), play: (...a) => play(...a), show: () => { if (view === 'rank') { render(true); if (!acc.step) hello(); } else go('rank'); }, celebrate: () => party() }) : null;
-const ranked = () => !!acc?.me && !sim.on;
-const mine = () => (acc?.me ? acc.me.state : C.restore(read() || 'null'));
+// 아이디로 참가하면 서버가 준 기록(acc.me.state)으로 놀고, 혼자 하던 기록은 그대로 둔다
+const acc = account({ e, btn, put, say: (...a) => say(...a), play: (...a) => play(...a), show: () => { if (view === 'rank') { render(true); if (!acc.step) hello(); } else go('rank'); }, celebrate: () => party() });
+const rank = ranking({ e, btn, put, acc, ask, line: acc.why, say: (...a) => say(...a), open: (s) => { acc.open(s); go('rank'); }, shown: () => view === 'rank' && !acc.step });
+const ranked = () => !!acc.me && !sim.on;
+const mine = () => (acc.me ? acc.me.state : C.restore(read() || 'null'));
 let G = mine(), started = !!G;
 G ||= C.newGame();
-function save() { if (!started || sim.on || acc?.me) return; /* 연습 기록은 남기지 않고, 참가 중인 기록은 서버에 있다 */ try { localStorage.setItem(KEY, JSON.stringify(G)); canSave = true; } catch { if (canSave) { canSave = false; footer(); } } }
-addEventListener('storage', (ev) => { if (ev.key === KEY && ev.newValue && !sim.on && !acc?.me) { const s = C.restore(ev.newValue); if (s) { G = s; refresh(); if (view === 'home') render(); } } }); // 다른 탭에서 거래했을 때
+function save() { if (!started || sim.on || acc.me) return; /* 연습 기록은 남기지 않고, 참가 중인 기록은 서버에 있다 */ try { localStorage.setItem(KEY, JSON.stringify(G)); canSave = true; } catch { if (canSave) { canSave = false; footer(); } } }
+addEventListener('storage', (ev) => { if (ev.key === KEY && ev.newValue && !sim.on && !acc.me) { const s = C.restore(ev.newValue); if (s) { G = s; refresh(); if (view === 'home') render(); } } }); // 다른 탭에서 거래했을 때
 
 // ---------------------------------------------------------------- 지금 상태
 let view = started ? 'home' : 'title', sym = null, side = 'buy', amount = 0, share = 50, step = 0, busy = false;
@@ -122,10 +124,10 @@ function marketLine() {
   put($('stat'), e('span', {}, `${T('cash')} ${won(G.cash)}`), one('KR', 'kr'), one('US', 'us'));
 }
 function refresh() {
-  const t = C.total(G, quotes, fxRate()), r = C.returnRate(G, quotes, fxRate()), p = C.progressPct(t);
+  const t = C.total(G, quotes, fxRate()), r = ranked() ? C.nav(G, quotes, fxRate()) / acc.me.base - 1 : C.returnRate(G, quotes, fxRate()), p = C.progressPct(t); // 참가 중이면 이번 시즌 수익률
   const nl = C.level(t);
   text($('h-title'), D().titles[nl]);
-  text($('h-ret'), pct(r, 1)); $('h-ret').className = tone(Math.round(r * 1000));
+  text($('h-ret-l'), ranked() ? rank.retLabel() : T('ret')); text($('h-ret'), pct(r, 1)); $('h-ret').className = tone(Math.round(r * 1000));
   countTo(t);
   text($('g-pct'), t >= C.CONFIG.goal ? T('fired') : T('toFire', { p }));
   $('g-bar').style.width = C.progress(t) * 100 + '%'; $('g-track').setAttribute('aria-valuenow', p);
@@ -144,8 +146,8 @@ function onPrices() { const s = C.remember(G, quotes, fxRate()); if (s !== G) { 
 
 // ---------------------------------------------------------------- 화면 전환
 function go(v, o = {}) {
-  people?.leave();
-  if (v !== 'rank') acc?.leave();
+  people?.leave(); rank.leave();
+  if (v !== 'rank') acc.leave();
   view = v;
   if ('sym' in o) sym = o.sym;
   $('stage').classList.toggle('compact', v === 'trade' || v === 'stock');
@@ -160,9 +162,9 @@ function render(anim) {
   R = {};
   const P = $('panel');
   P.className = 'panel' + (anim ? ' in' : '') + (view === 'title' ? ' title' : '');
-  ({ title: vTitle, intro: vIntro, home: vHome, trade: vTrade, stock: vStock, cal: () => (people ? people.draw('cal', P) : vSoon('cal')), rank: () => { if (acc?.step && acc.draw(P)) people?.leave(); else if (people) people.draw('rank', P); else vSoon('rank'); } })[view](P);
-  if (view === 'home' && acc?.me && !sim.on) P.firstElementChild.after(e('button', { type: 'button', class: 'card mine', onclick: () => { acc.open('mine'); go('rank'); } }, e('span', {}, e('small', {}, acc.label()), e('b', {}, acc.tag())), e('span', { 'aria-hidden': 'true' }, '›')));
-  if (people && !acc?.me && view === 'home') P.firstElementChild.after(people.home() || '');
+  ({ title: vTitle, intro: vIntro, home: vHome, trade: vTrade, stock: vStock, cal: () => (people ? people.draw('cal', P) : vSoon('cal')), rank: () => { if (acc.step && acc.draw(P)) rank.leave(); else rank.draw(); } })[view](P);
+  if (view === 'home' && acc.me && !sim.on) P.firstElementChild.after(e('button', { type: 'button', class: 'card mine', onclick: () => { acc.open('mine'); go('rank'); } }, e('span', {}, e('small', {}, acc.label()), e('b', {}, acc.tag())), e('span', { 'aria-hidden': 'true' }, '›')));
+  if (!acc.me && view === 'home') P.firstElementChild.after(rank.home());
   if (practice && (view === 'home' || view === 'trade' || view === 'stock')) P.prepend(practice());
   menu(); footer();
 }
@@ -187,7 +189,7 @@ function footer() {
 function words() {
   const [a, b] = isEn() ? ['FIRE', ' Survivor'] : ['파이어', ' 생존기']; put($('logo'), e('b', {}, a), b);
   document.documentElement.lang = lang; document.title = T('title') + ' · Fire Portfolio';
-  $('game').setAttribute('aria-label', T('gameLabel')); $('art').setAttribute('aria-label', T('poke')); text($('h-ret-l'), T('ret')); text($('g-label'), T('total')); $('g-track').setAttribute('aria-label', T('total'));
+  $('game').setAttribute('aria-label', T('gameLabel')); $('art').setAttribute('aria-label', T('poke')); text($('g-label'), T('total')); $('g-track').setAttribute('aria-label', T('total'));
 }
 
 // ---------------------------------------------------------------- 처음 화면 · 이야기
@@ -214,9 +216,9 @@ function hello() {
   else if (view === 'home') say('me', D().lines[level]);
   else if (view === 'trade') say('me', T('askWhat'));
   else if (view === 'stock') { talk.last = null; talk(); }
-  else if (view === 'rank' && acc?.step) return;
+  else if (view === 'rank') { if (!acc.step) rank.hello(); }
   else if (people) people.hello();
-  else say('guide', T(view === 'cal' ? 'calSay' : 'rankSay'));
+  else say('guide', T('calSay'));
 }
 
 // ---------------------------------------------------------------- 홈
@@ -497,11 +499,10 @@ if (TEST) import('./game-lab-practice.js').then((m) => {
   if (view !== 'title' && view !== 'intro' && !$('practice')) $('panel').prepend(practice());
 }, () => {});
 
-// 여러 사람이 들어온 달력·랭킹·아이디 등록 미리 보기(lab/game-lab-people.js) — 이것도 테스트 사이트에만 있다
+// 여러 사람이 들어온 달력 미리 보기(lab/game-lab-people.js) — 이것도 테스트 사이트에만 있다
 if (TEST) import('./game-lab-people.js').then((m) => {
-  people = m.default({ e, btn, put, say, setScene, go: (v) => { go(v); hello(); }, me: () => ({ r: C.returnRate(G, quotes, fxRate()), t: C.total(G, quotes, fxRate()) }),
-    open: (s) => { acc.open(s); go('rank'); }, nick: () => acc.me?.nick || null, league: () => acc.me?.league || 0 });
-  if (view === 'home' || view === 'cal' || view === 'rank') { render(); if (view !== 'home') hello(); }
+  people = m.default({ e, btn, put, say, setScene, });
+  if (view === 'cal') { render(); hello(); }
 }, () => {});
 
 // ---------------------------------------------------------------- 시작
@@ -510,4 +511,4 @@ for (const x of C.CONFIG.levels.slice(1, -1)) { const u = e('u'); u.style.left =
 $('g-track').append(draw(h('svg', { viewBox: '0 0 27 30', 'aria-hidden': 'true' }, pa('M13.5 1Q16 8 21 12Q26 17 23.5 23Q20.5 29 13.5 29Q6.5 29 3.5 23Q1 16 7 11Q8 14 10 14.500Q9 7 13.5 1z', '#ff6b35'), pa('M13.5 14Q15 18 18 20.500Q20 25 17 27Q13.5 29.5 10 27Q7 24 9.5 20.500Q12 18 13.5 14z', '#ffd34d'))));
 setScene(); refresh(); go(view); hello();
 if (!calm.matches && view === 'title') mood('tired', 0);
-acc?.sync();
+acc.sync();

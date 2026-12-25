@@ -12,7 +12,8 @@
 <!-- 다음 실제 배포에 들어갈 변경을 여기에 적는다. 비워 두면 커밋 제목으로 채운다. -->
 
 - 홈의 '퇴사까지·배당금·세금' 아래에 게임 입구 추가: 하던 기록이 있으면 내 칭호와 수익률이 보이고, '홈 화면 편집'에서 옮기거나 숨길 수 있어요 <!-- EN Added a game shortcut on Home below FIRE · Dividends · Tax. If you have a saved game it shows your title and return. Move or hide it in Customize Home. -->
-- 새 화면 '파이어 생존기'(/game): 가상의 1억원으로 실제 미국·한국 주식과 ETF를 사고팔아 20억원을 모으는 모의투자 게임 연습판. 총자산에 따라 칭호·옷·장소가 바뀌고, 기록은 휴대폰 브라우저에만 저장 <!-- EN New: 'FIRE Survivor' (/game), a practice version of a pretend trading game. Start with a pretend ₩100M, trade real US and Korean stocks and ETFs, and aim for ₩2B. Your title, outfit and scene change with your total assets, and progress is saved only in your browser. -->
+- 새 화면 '파이어 생존기'(/game): 가상의 1억원으로 실제 미국·한국 주식과 ETF를 사고팔아 20억원을 모으는 모의투자 게임. 총자산에 따라 칭호·옷·장소가 바뀌어요. 혼자 하면 기록은 휴대폰 브라우저에만 저장돼요 <!-- EN New: 'FIRE Survivor' (/game), a pretend trading game. Start with a pretend ₩100M, trade real US and Korean stocks and ETFs, and aim for ₩2B. Your title, outfit and scene change with your total assets. Solo progress is saved only in your browser. -->
+- 파이어 생존기 랭킹: 이메일·비밀번호 없이 아이디만 정하면 모두 1억원에서 시작해 시즌 수익률로 겨뤄요. 되찾기 코드를 적어 두면 다른 휴대폰에서도 이어서 할 수 있어요 <!-- EN FIRE Survivor ranking: pick an ID (no email or password), start at ₩100M like everyone else, and compete on season return. Keep your recovery code to continue on another phone. -->
 
 ## v2026.12.25-1 — 2026-12-25
 

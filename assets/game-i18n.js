@@ -31,7 +31,7 @@ export const KO = {
     min: '1,000원부터 사고팔 수 있어요.', broke: '남은 현금이 없어요. 가진 주식을 팔면 다시 살 수 있어요.', cash: '가진 현금보다 많아요.', none: '이 종목은 갖고 있지 않아요.', symbol: '다룰 수 없는 종목이에요.', amount: '금액을 다시 확인해 주세요.', unknown: '지금은 거래되지 않는 종목이에요.', otc: '미국 장외시장(OTC) 종목이라 게임에서 다루지 않아요.', foreign: '게임에서 다루지 않는 시장의 종목이에요.', konex: '코넥스 종목이라 게임에서 다루지 않아요.', many: '한 사람이 가질 수 있는 종목은 30개까지예요. 다른 종목을 팔면 살 수 있어요.', busy: '주문이 겹쳤어요. 다시 눌러 주세요.', slow: '너무 자주 눌렀어요. 1분 뒤에 다시 해 주세요.', off: '게임 서버가 아직 준비 중이에요.', fail: '가격을 받지 못했어요. 잠시 뒤 다시 받아 볼게요.', rest: '오늘은 많은 분이 찾아와서 게임이 잠시 쉬어요. {t}부터 다시 사고팔 수 있어요. 내 기록은 그대로 있어요.',
   },
   nextOpen: '다음에 열리는 시각: {t} ({r}\u00a0뒤)', half: '오늘은 일찍 끝나요({t})', d: '일', hh: '시간', mm: '분',
-  soon: '준비 중', calSoon: '월급날과 갑작스러운 일정이 여기에 생길 거예요.', rankSoon: '시즌 수익률로 겨루는 랭킹이 여기에 생길 거예요.', calSay: '달력은 아직 준비 중이에요.', rankSay: '랭킹은 아직 준비 중이에요.',
+  soon: '준비 중', calSoon: '월급날과 갑작스러운 일정이 여기에 생길 거예요.', calSay: '달력은 아직 준비 중이에요.',
   foot: '가상 게임이며 투자 조언이 아니에요.', saved: '기록은 이 휴대폰의 브라우저에만 저장돼요.', home: 'Fire Portfolio로 가기', lang: 'English', test: '테스트 사이트', saveFail: '이 브라우저에는 기록을 저장할 수 없어요. 창을 닫으면 사라져요.', offline: '인터넷 연결이 끊겼어요. 연결되면 다시 받을게요.',
 };
 export const EN = {
@@ -66,7 +66,7 @@ export const EN = {
     min: 'Trades start at ₩1,000.', broke: 'You’re out of cash. Sell something to buy again.', cash: 'That’s more cash than you have.', none: 'You don’t own this stock.', symbol: 'This stock can’t be traded here.', amount: 'Check the amount and try again.', unknown: 'This stock isn’t trading right now.', otc: 'It trades over the counter (OTC), which this game doesn’t cover.', foreign: 'It’s on a market this game doesn’t cover.', konex: 'It’s on KONEX, which this game doesn’t cover.', many: 'You can hold up to 30 stocks. Sell one to buy another.', busy: 'Two orders came in at once. Please try again.', slow: 'Too many tries. Wait a minute and try again.', off: 'The game server isn’t ready yet.', fail: 'Couldn’t get the price. Trying again shortly.', rest: 'So many people played today that the game is taking a break. Trading resumes {t}. Your progress is safe.',
   },
   nextOpen: 'Opens {t} (in\u00a0{r})', half: 'Closes early today ({t})', d: 'd', hh: 'h', mm: 'm',
-  soon: 'Coming soon', calSoon: 'Paydays and surprise events will show up here.', rankSoon: 'Season return rankings will show up here.', calSay: 'The calendar isn’t ready yet.', rankSay: 'The ranking isn’t ready yet.',
+  soon: 'Coming soon', calSoon: 'Paydays and surprise events will show up here.', calSay: 'The calendar isn’t ready yet.',
   foot: 'This is a pretend game, not investment advice.', saved: 'Your progress is saved only in this browser.', home: 'Go to Fire Portfolio', lang: '한국어', test: 'Test site', saveFail: 'This browser can’t save your progress. It will be gone when you close the tab.', offline: 'You’re offline. We’ll try again once you’re back.',
 };
 

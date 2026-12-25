@@ -10,7 +10,7 @@ import path from 'node:path';
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
 const BASE = (args[0] && !args[0].startsWith('--') ? args[0] : 'https://test.my-fire-portfolio.pages.dev').replace(/\/$/, '');
 const WIDTHS = opt('widths', '360,390,1280').split(',').map(Number), LANGS = opt('langs', 'ko,en').split(','), SHOTS = opt('shots', ''), SCALE = +opt('scale', '1');
-const REAL = args.includes('--real'), PARTS = opt('parts', 'story,trade,keep,level,rest,account').split(',');
+const REAL = args.includes('--real'), PARTS = opt('parts', 'story,trade,keep,level,rest,account,rank').split(',');
 if (REAL && !/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(BASE + '/')) { console.error('--real 은 내 컴퓨터의 확인용 서버에서만 쓸 수 있어요.'); process.exit(2); }
 const CHROME = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find((p) => p && existsSync(p));
 if (!CHROME) { console.error('크롬을 찾지 못했어요. CHROME_PATH 를 정해 주세요.'); process.exit(2); }
@@ -31,6 +31,16 @@ const MOCK = `(() => {
       for (const s of decodeURIComponent(url.split('s=')[1]).split(',')) { const p = m.px[s] ?? 10; q[s] = { p, prev: p * 0.985, cur: /K[SQ]$/.test(s) ? 'KRW' : 'USD', t: now - 1500, open: m.open, rt: true, halt: false, ex: 'NMS', name: s, got: now - 300, ...(m.ext ? { ext: { p: p * 1.01, k: 'post' } } : {}) }; }
       return Promise.resolve(new Response(JSON.stringify({ now, q, fx: { r: 1450, t: now - 1000, got: now } }), { status: 200, headers: m.load ? { 'x-game-load': '1' } : {} }));
     }
+    if (!${REAL} && url.startsWith('/api/game/rank')) return new Promise((r) => setTimeout(r, 200)).then(() => {
+      m.ranks = (m.ranks || 0) + 1; if (m.board === 'fail') return new Response('x', { status: 500 });
+      const id = decodeURIComponent(url.split('n=')[1] || ''), now = Date.now(), N = ['월급루팡', 'HoldToWin10', '<b>x</b>', '차트보는고양이집사님', 'WWWWWWWWWW'].map((x) => (document.documentElement.lang === 'en' ? x.replace(/[가-힣]+/, 'ChartCat') : x).slice(0, 10)), P = (n, i, r, t, k = 1) => [n, N[i % 5] + (i > 4 ? i : ''), r, t, k];
+      const top = [Array.from({ length: 10 }, (_, i) => P(i === 4 ? 4 : i + 1, i, 12.3456 / (i === 4 ? 4 : i + 1), 2.34e9 / (i + 1), 1)).map((x) => [x[0], x[1].slice(0, 10), x[2], Math.round(x[3]), 1]), [P(1, 3, 0.714, 5.8e8, 6), P(2, 0, -0.227, 78e6, 14)]];
+      if (m.board === 'empty') return new Response(JSON.stringify({ ok: true, at: now, season: 0, n: [0, 0], top: [[], []], me: null }));
+      const L = 0, near = [[1231, 'NearA', -0.0112, 1.02e8, 1], [1232, 'NearB', -0.0113, 98e6, 1], [1233, id, -0.0114, 98860000, 1], [1233, 'NearC', -0.0114, 3.1e8, 1], [1235, 'NearD', -0.0118, 2e9, 1]];
+      const me = !id || m.board === 'soon' ? null : m.board === 'first' ? { league: 0, n: 1, i: 0, from: 0, near: [[1, id, 13.5, 2.2e9, 1], ...top[0].slice(0, 2).map((x) => [x[0] + 1, ...x.slice(1)])] } : { league: L, n: 1233, i: 1232, from: 1230, near };
+      if (m.board === 'first') top[0] = [me.near[0], ...top[0].slice(0, 9).map((x) => [x[0] + 1, ...x.slice(1)])];
+      return new Response(JSON.stringify({ ok: true, at: m.board === 'first' ? now - 3 * 36e5 : now - 4 * 60e3, season: m.board === 'first' ? 1 : 0, n: [12345, 131], top, me }));
+    });
     const act = ${REAL} ? null : ['me', 'join', 'login', 'logout', 'code', 'order'].find((a) => url === '/api/game/' + a);
     if (act) return (async () => {
       const C = await import('/assets/game-core.js'), b = o?.body ? JSON.parse(o.body) : {}, now = m.at + (Date.now() - t0), out = (x) => new Response(JSON.stringify(x)), K = '__acc', A = JSON.parse(sessionStorage.getItem(K) || 'null'), keep = (x) => sessionStorage.setItem(K, JSON.stringify(x)), pub = (x) => ({ nick: x.nick, league: 0, state: x.state });
@@ -137,17 +147,28 @@ async function run(width, lang, part) {
     if (part === 'account') {
     const solo = SAVE(77e6), press = (t) => ev(`(() => { const b = [...document.querySelectorAll('#panel button')].filter((x) => !x.closest('#practice')).find((x) => ${t}.test(x.textContent)); if (!b) throw new Error('없는 단추: ' + ${JSON.stringify(t)}); b.click(); })()`);
     const put = (v) => ev(`(() => { const i = document.getElementById('acc-in'); i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event('input')); })()`), nick = REAL ? (lang === 'en' ? 'T' : '점검') + Math.random().toString(36).slice(2, 9) : lang === 'en' ? 'QuitDreamr' : '퇴사꿈나무열글자야';
-    await go(solo); await until(`document.querySelector('.pv-home')`, '참가 안내'); await ev(`document.querySelector('.pv-home').click()`); await until(`document.getElementById('acc-in')`, '아이디 칸');
+    await go(solo); await until(`document.querySelector('.rk-home')`, '참가 안내'); await ev(`document.querySelector('.rk-home').click()`); await until(`document.getElementById('acc-in')`, '아이디 칸');
     await put('<b>x'); await ok(`document.querySelector('.acc-msg').textContent && document.querySelector('.acc .btn.go').disabled`, '이상한 글자는 참가 못 함'); if (!REAL) { await put('taken'); await press('/참가하기|Join/'); await until(`document.querySelector('.acc-msg').textContent`, '겹치는 아이디 안내'); } await look('30-join');
     await put(nick); await press('/참가하기|Join/'); await until(`document.querySelector('.acc-code')`, '되찾기 코드'); const code = await ev(`document.querySelector('.acc-code b').textContent`); if (!/^FIRE(-\w{4}){3}$/.test(code)) report('동작이 다름', '되찾기 코드 모양', where); await look('31-code');
-    await press('/적어 뒀어요|wrote it down/'); await ok(`document.querySelector('.acc-code')`, '한 번 더 물어봐야 함'); await press('/적어 뒀어요|wrote it down/'); await until(`document.querySelector('.pv-me')`, '내 순위'); await sleep(900); await look('32-rank');
+    await press('/적어 뒀어요|wrote it down/'); await ok(`document.querySelector('.acc-code')`, '한 번 더 물어봐야 함'); await press('/적어 뒀어요|wrote it down/'); await until(`document.querySelector('.rk-me')`, '내 순위', 280); await sleep(900); await look('32-rank');
     await ev(`document.querySelectorAll('#menu button')[1].click()`); await until(`document.querySelector('.item')`, '예시 종목'); await ev(`[...document.querySelectorAll('.item')].find((x) => /AAPL/.test(x.textContent)).click()`); await until(`document.querySelector('.badge.live')`, '실시간 표시');
     await click('.card > .btn.go'); await until(`document.querySelector('.own') && !document.querySelector('.own').hidden`, '서버에서 사기'); await ok(`JSON.parse(localStorage.getItem('fpg.rank.v1')).state.cash === 5e7`, '서버 기록 현금 5천만원'); await ok(`JSON.parse(localStorage.getItem('fpg.save.v1')).cash === 77e6`, '혼자 하던 기록은 그대로'); await sleep(600); await look('33-bought');
     await send('Page.navigate', { url: `${BASE}/game?lang=${lang}` }, s); await sleep(600); await until(`document.querySelector('.mine') && /AAPL|애플|Apple/.test(document.getElementById('panel').textContent)`, '새로 고쳐도 내 기록'); await ok(`!/월급 500|Get a ₩5/.test(document.getElementById('panel').textContent)`, '참가 중에는 월급 단추가 없어야 함'); await sleep(700); await look('34-home');
-    await click('.mine'); await until(`document.querySelector('.acc')`, '내 아이디'); await look('35-mine'); await press('/나가기|Sign out/'); await sleep(200); await look('36-out'); await press('/^나가기$|^Sign out$/'); await until(`document.querySelector('.pv-top') && !localStorage.getItem('fpg.rank.v1')`, '나가기'); await ok(`/7,700|77M|77\.0M/.test(document.getElementById('g-total').textContent) || /7,700|77/.test(document.getElementById('stat').textContent)`, '혼자 하던 기록으로 돌아오기');
+    await click('.mine'); await until(`document.querySelector('.acc')`, '내 아이디'); await look('35-mine'); await press('/나가기|Sign out/'); await sleep(200); await look('36-out'); await press('/^나가기$|^Sign out$/'); await until(`document.querySelector('.rk-top') && !localStorage.getItem('fpg.rank.v1')`, '나가기'); await ok(`/7,700|77M|77\.0M/.test(document.getElementById('g-total').textContent) || /7,700|77/.test(document.getElementById('stat').textContent)`, '혼자 하던 기록으로 돌아오기');
     await press('/이미 아이디|already have/'); await until(`document.getElementById('acc-in')`, '코드 칸'); await put('FIRE-2222-3333-4444'); await press('/이어서|Continue/'); await until(`document.querySelector('.acc-msg').textContent`, '틀린 코드 안내'); await look('37-back');
-    await put(code.toLowerCase()); await press('/이어서|Continue/'); await until(`document.querySelector('.pv-me')`, '되찾기'); await ok(`JSON.parse(localStorage.getItem('fpg.rank.v1')).state.cash === 5e7`, '되찾은 기록');
+    await put(code.toLowerCase()); await press('/이어서|Continue/'); await until(`document.querySelector('.rk-me')`, '되찾기', 280); await ok(`JSON.parse(localStorage.getItem('fpg.rank.v1')).state.cash === 5e7`, '되찾은 기록');
     }
+    // 랭킹: 많은 사람 속 내 순위 · 재도전 리그 · 1등 · 계산 중 · 빈 순위 · 서버 오류. 남이 정한 아이디는 글자로만 들어가야 한다
+    if (part === 'rank') {
+    const nick = lang === 'en' ? 'QuitDreamr' : '퇴사꿈나무열글자야', me = JSON.stringify({ nick, league: 0, base: 1250, state: JSON.parse(SAVE(1.5e8)) });
+    const open = async (board, id) => { await ev(`${id ? `localStorage.setItem('fpg.rank.v1', ${JSON.stringify(me)}); sessionStorage.setItem('__acc', JSON.stringify({ nick: ${JSON.stringify(nick)}, in: true, code: 'x', state: JSON.parse(${JSON.stringify(me)}).state }))` : `localStorage.clear(); sessionStorage.clear(); localStorage.setItem('fpg.save.v1', ${JSON.stringify(SAVE(1e8))})`}`); await send('Page.navigate', { url: `${BASE}/game?lang=${lang}` }, s); await sleep(500); await until(`document.querySelector('.rk-home, .mine')`, '게임 홈'); await ev(`__m.board = '${board}'; document.querySelectorAll('#menu button')[3].click()`); };
+    await open('many', true); await until(`document.querySelector('.rk-me')`, '내 순위'); await ok(`/1,233/.test(document.querySelector('.rk-me').textContent) && document.querySelectorAll('.rk-r').length === 15 && document.querySelectorAll('.rk-r.me').length === 1`, '위 10명 + 내 앞뒤'); await ok(`document.querySelector('#podium') && !document.querySelector('.rk-r b b, #panel img') && /<b>x/.test(document.querySelector('.rk-l').textContent)`, '아이디는 글자로만'); await sleep(1500); await look('40-many');
+    { const c = await ev('__m.ranks'); await ev(`document.querySelectorAll('#menu button')[0].click()`); await sleep(200); await ok(`!document.querySelector('#podium')`, '홈으로 가면 시상대가 사라져야 함'); await ev(`document.querySelectorAll('#menu button')[3].click()`); await sleep(700); if ((await ev('__m.ranks')) !== c) report('동작이 다름', '1분 안에 다시 열어도 순위를 또 받음', where); }
+    await ev(`document.querySelectorAll('.seg button')[1].click()`); await sleep(1200); await look('41-comeback');
+    await open('first', true); await until(`document.querySelector('.rk-me')`, '1등'); await sleep(1500); await look('42-first'); await open('soon', true); await until(`document.querySelector('.rk-l')`, '계산 중'); await sleep(900); await look('43-soon');
+    await open('empty'); await until(`document.querySelector('.seg')`, '빈 순위'); await sleep(900); await ok(`!document.querySelector('#podium')`, '아무도 없으면 시상대 없음'); await look('44-empty');
+    }
+    if (part === 'rankfail') { await go(SAVE(1e8)); await ev(`__m.board = 'fail'; document.querySelectorAll('#menu button')[3].click()`); await until(`/연결하지|reach the server/.test(document.getElementById('panel').textContent)`, '오류 안내'); await look('45-fail'); await ev(`__m.board = 'many'; document.querySelector('.card .go').click()`); await until(`document.querySelector('.rk-l')`, '다시 불러오기'); await look('46-guest'); }
     // 보유·기록·도구
     if (part === 'keep') {
     const L = Date.parse('2026-12-28T15:00:00Z');
@@ -162,7 +183,7 @@ async function run(width, lang, part) {
   onEvent.delete(s); await send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
 }
 const t0 = Date.now();
-await Promise.all(WIDTHS.flatMap((w) => LANGS.flatMap((l) => PARTS.map((p) => run(w, l, p)))).concat(PARTS.includes('story') ? run(390, 'ko', 'pause') : []));
+await Promise.all(WIDTHS.flatMap((w) => LANGS.flatMap((l) => PARTS.map((p) => run(w, l, p)))).concat(PARTS.includes('story') ? run(390, 'ko', 'pause') : [], PARTS.includes('rank') ? WIDTHS.flatMap((w) => LANGS.map((l) => run(w, l, 'rankfail'))) : []));
 console.log(`\n게임 ${BASE}/game · 화면 ${views}개 점검(${Math.round((Date.now() - t0) / 1000)}초) · 문제 ${problems.size}가지`);
 for (const [k, w] of [...problems].sort()) console.log(`- ${k}\n    ${[...w].slice(0, 4).join(', ')}${w.size > 4 ? ` 외 ${w.size - 4}곳` : ''}`);
 ws.close(); chrome.kill(); await sleep(400);

@@ -4,6 +4,7 @@
 // - 받은 글자는 정해진 종목 형식만 통과하고, 주소는 아래에 적힌 곳으로만 만든다.
 // - p(체결·평가에 쓰는 가격)는 정규장 가격만. 장 전·장 후·넥스트레이드 가격은 ext 에 따로 넣어 참고로만 쓴다.
 import { krNum, usdKrw, yahooSym } from './news-proxy.js';
+import { session } from '../assets/game-market.js';
 import { US_FILES, parseUs } from './us-list.js';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
@@ -74,6 +75,18 @@ async function krQuotes(syms, now) {
     out[s] = q;
   }));
   return out;
+}
+
+/** 순위 계산용: 여러 종목의 정규장 가격을 한꺼번에. 한국은 장중에 네이버(100개씩), 나머지는 Yahoo(20개씩). { q: { 종목: 가격 }, fx } */
+export async function bulkPrices(syms, now = Date.now()) {
+  const q = {}, live = session('KR', now).open, kr = live ? syms.filter((s) => KR_RE.test(s)) : [], rest = syms.filter((s) => (US_RE.test(s) || KR_RE.test(s)) && !kr.includes(s));
+  const cut = (L, n) => Array.from({ length: Math.ceil(L.length / n) }, (_, i) => L.slice(i * n, i * n + n));
+  const [fx] = await Promise.all([
+    rest.some((s) => US_RE.test(s)) ? usdKrw().then((x) => x.rate).catch(() => null) : null,
+    ...cut(kr, 100).map(async (L) => { const d = (await get(`https://polling.finance.naver.com/api/realtime/domestic/stock/${L.map((s) => s.slice(0, 6)).join(',')}`, 9000).catch(() => null))?.datas || []; for (const x of d) { const s = L.find((y) => y.slice(0, 6) === x.itemCode), p = krNum(x.closePrice); if (s && p > 0) q[s] = p; } }),
+    ...cut(rest, 20).map(async (L) => { const by = new Map(L.map((s) => [yahooSym(s), s])), R = (await get(`https://query1.finance.yahoo.com/v7/finance/spark?symbols=${[...by.keys()].map(encodeURIComponent).join(',')}&range=1d&interval=1d`, 9000).catch(() => null))?.spark?.result || []; for (const r of R) { const s = by.get(r.symbol), m = r.response?.[0]?.meta; if (s && m?.regularMarketPrice > 0 && m.currency === (KR_RE.test(s) ? 'KRW' : 'USD')) q[s] = m.regularMarketPrice; } }),
+  ]);
+  return { q, fx };
 }
 
 const cacheKey = (k) => new Request('https://game.internal/' + k);

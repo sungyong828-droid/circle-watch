@@ -23,10 +23,10 @@ const EN = {
   err: { short: 'Use 2 to 10 characters.', chars: 'Letters and numbers only.', staff: 'That ID looks like staff, so it can’t be used.', taken: 'Someone already uses this ID.', joins: 'Too many IDs were made from this network today. Try again tomorrow.', already: 'You’ve already joined. Please reload the page.', code: 'The code is FIRE- plus 12 characters. Check it again.', nocode: 'No match for that code. Check it again.', slow: 'Too many tries. Wait a minute and try again.', off: 'This isn’t open yet. Coming soon.', rest: 'The game is resting today. Try again after it reopens.', fail: 'Couldn’t reach the server. Try again shortly.' },
 };
 const W = () => (isEn() ? EN : KO), f = (s, n) => s.replace('{n}', n);
-const store = { get() { try { const d = JSON.parse(localStorage.getItem(KEY)), s = C.restore(d?.state); return s && typeof d.nick === 'string' ? { nick: d.nick.slice(0, 10), league: d.league ? 1 : 0, state: s } : null; } catch { return null; } }, set(m) { try { if (m) localStorage.setItem(KEY, JSON.stringify(m)); else localStorage.removeItem(KEY); } catch {} } };
+const store = { get() { try { const d = JSON.parse(localStorage.getItem(KEY)), s = C.restore(d?.state); return s && typeof d.nick === 'string' ? { nick: d.nick.slice(0, 10), league: d.league ? 1 : 0, base: d.base > 0 ? d.base : C.CONFIG.nav0, state: s } : null; } catch { return null; } }, set(m) { try { if (m) localStorage.setItem(KEY, JSON.stringify(m)); else localStorage.removeItem(KEY); } catch {} } };
 
 /** 서버에 묻기. 못 닿으면 { ok:false, why:'fail' } */
-async function ask(act, body) {
+export async function ask(act, body) {
   try {
     const r = await fetch('/api/game/' + act, { method: body ? 'POST' : 'GET', cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(15000), ...(body ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}) });
     if (r.status === 429) return { ok: false, why: 'slow' };
@@ -38,7 +38,7 @@ async function ask(act, body) {
 /** play(state): 화면이 쓸 기록을 바꾼다(null이면 혼자 하던 기록으로). show(): 다시 그리기 */
 export default function account({ e, btn, put, say, play, show, celebrate }) {
   let me = store.get(), step = null, code = '', draft = '', busy = false;
-  const clean = (m) => { const s = C.restore(m?.state); return s && typeof m.nick === 'string' ? { nick: m.nick.slice(0, 10), league: m.league ? 1 : 0, state: s } : null; };
+  const clean = (m) => { const s = C.restore(m?.state); return s && typeof m.nick === 'string' ? { nick: m.nick.slice(0, 10), league: m.league ? 1 : 0, base: m.base > 0 ? m.base : C.CONFIG.nav0, state: s } : null; };
   /** 서버가 준 내 기록을 받아들인다 */
   const take = (m) => { const x = clean(m); if (x) { me = x; store.set(me); } return x; };
   const drop = (line) => { me = null; store.set(null); play(null); say('guide', line); };
@@ -87,7 +87,7 @@ export default function account({ e, btn, put, say, play, show, celebrate }) {
   return {
     draw, get me() { return me; }, get step() { return step; },
     open(s) { step = s; }, leave() { if (step !== 'code' && step !== 'new') step = null; }, // 코드를 보여 주는 중에 다른 화면으로 가도 돌아오면 다시 보인다
-    foot: () => W().foot, tag: () => (me ? `${me.nick} · ${W().league[me.league]}` : ''), label: () => W().mine,
+    why, foot: () => W().foot, tag: () => (me ? `${me.nick} · ${W().league[me.league]}` : ''), label: () => W().mine,
     /** 화면을 열 때 서버의 최신 기록으로 맞춘다 */
     async sync() {
       if (!me) return;

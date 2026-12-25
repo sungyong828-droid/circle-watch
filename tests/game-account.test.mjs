@@ -8,7 +8,7 @@ import { JOIN_PER_IP, MAX_POS, join, login, logout, me, newCode, nickProblem, or
 /** D1 흉내: 진짜 SQL을 메모리에서 돌린다. batch는 하나라도 실패하면 모두 되돌린다 */
 function D1() {
   const db = new DatabaseSync(':memory:'), log = { writes: 0 };
-  const st = (sql, a = []) => { const go = (m) => db.prepare(sql)[m](...a); return { sql, bind: (...x) => st(sql, x), first: async () => go('get') ?? null, run: async () => { log.writes++; const r = go('run'); return { meta: { changes: Number(r.changes) } }; }, _run: () => { log.writes++; go('run'); } }; };
+  const st = (sql, a = []) => { const go = (m) => db.prepare(sql)[m](...a); return { sql, bind: (...x) => st(sql, x), first: async () => go('get') ?? null, run: async () => { log.writes++; const r = go('run'); return { meta: { changes: Number(r.changes) } }; }, all: async () => ({ results: go('all') }), _run: () => { log.writes++; go('run'); } }; };
   return { db, log, prepare: (sql) => st(sql), batch: async (L) => { db.exec('BEGIN'); try { for (const s of L) s._run(); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; } } };
 }
 const OPEN = Date.parse('2026-12-28T02:00:00Z'), US = Date.parse('2026-12-28T15:00:00Z'), SHUT = Date.parse('2026-12-25T03:00:00Z');
@@ -37,7 +37,7 @@ test('가입: 1억원에서 시작, 대소문자만 다른 아이디는 안 됨,
   assert.equal(db.db.prepare('SELECT COUNT(*) c FROM sessions').get().c, 1); // 실패한 가입은 아무것도 남기지 않는다
 });
 test('다시 만든 아이디는 재도전 리그, 같은 인터넷에서 하루 상한', async () => {
-  const { db } = await start('첫아이디'); assert.equal((await join(db, { nick: '둘째', ip: '1.2.3.4', again: true, now: OPEN })).me.league, 1);
+  const { db } = await start('첫아이디'); assert.equal((await join(db, { nick: '둘째', ip: '1.2.3.4', had: 1, now: OPEN })).me.league, 1);
   for (let i = 2; i < JOIN_PER_IP; i++) assert.ok((await join(db, { nick: 'user' + i, ip: '1.2.3.4', now: OPEN })).ok);
   assert.equal((await join(db, { nick: 'over', ip: '1.2.3.4', now: OPEN })).why, 'joins');
   assert.ok((await join(db, { nick: 'other', ip: '5.6.7.8', now: OPEN })).ok);
@@ -80,6 +80,6 @@ test('종목은 30개까지, 이미 가진 종목은 더 살 수 있다', async 
   assert.equal((await go(db, token, { side: 'buy', sym: '005930.KS', amount: 1e5 })).why, 'many'); assert.ok((await go(db, token, { side: 'buy', sym: '100000.KS', amount: 1e5 })).ok);
 });
 test('부하: 주문 한 번에 저장 한 줄, 접속 기록은 하루 한 번', async () => {
-  const { db, token } = await start(); let w = db.log.writes; await go(db, token, { side: 'buy', sym: '005930.KS', amount: 1e6 }); assert.equal(db.log.writes - w, 1);
+  const { db, token } = await start(); await go(db, token, { side: 'buy', sym: '005930.KS', amount: 1e6 }); let w = db.log.writes; await go(db, token, { side: 'buy', sym: '005930.KS', amount: 1e6 }); assert.equal(db.log.writes - w, 1);
   w = db.log.writes; for (let i = 0; i < 5; i++) await me(db, { token, now: OPEN }); assert.equal(db.log.writes - w, 0); await me(db, { token, now: OPEN + 864e5 }); await me(db, { token, now: OPEN + 864e5 }); assert.equal(db.log.writes - w, 1);
 });

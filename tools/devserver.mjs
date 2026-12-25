@@ -11,7 +11,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), W = 
 rmSync(W, { recursive: true, force: true }); mkdirSync(W, { recursive: true });
 for (const d of ['dist', 'functions']) cpSync(path.join(ROOT, d), path.join(W, d), { recursive: true });
 cpSync(path.join(ROOT, 'worker'), path.join(W, 'worker'), { recursive: true, filter: (s) => !s.includes('.wrangler') && !s.includes('node_modules') });
-mkdirSync(path.join(W, 'assets')); for (const f of ['game-core.js', 'game-market.js']) cpSync(path.join(ROOT, 'assets', f), path.join(W, 'assets', f)); // 서버 체결이 화면과 같은 계산 파일을 쓴다
+mkdirSync(path.join(W, 'assets')); for (const f of ['game-core.js', 'game-market.js', 'game-pace.js', 'game-season.js']) cpSync(path.join(ROOT, 'assets', f), path.join(W, 'assets', f)); // 서버 체결이 화면과 같은 계산 파일을 쓴다
 const GAME = '\n[[d1_databases]]\nbinding = "GAME"\ndatabase_name = "game-local"\ndatabase_id = "00000000-0000-0000-0000-000000000000"\n'; // 내 컴퓨터 안의 임시 저장소
 writeFileSync(path.join(W, 'wrangler.toml'), readFileSync(path.join(ROOT, 'wrangler.toml'), 'utf8').replace(/\r/g, '').replace(/\[ai\]\nbinding = "AI"\n/, '').split('\n[env.')[0] + GAME);
 writeFileSync(path.join(W, '.dev.vars'), 'ADMIN_KEY=local-test\n'); // 이 PC 안에서만 쓰는 시험용 키(/admin 화면 확인용) — 실제 키와 무관

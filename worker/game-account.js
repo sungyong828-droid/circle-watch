@@ -4,6 +4,7 @@
 // - 저장은 사람마다 한 줄. 주문 한 번에 한 줄만 고쳐 쓰므로 부하가 작다. 판 번호(ver)가 맞을 때만 고쳐 써서 동시에 눌러도 돈이 두 번 나가지 않는다.
 import * as C from '../assets/game-core.js';
 import { marketOf, session } from '../assets/game-market.js';
+import { roll } from './game-rank.js';
 
 export const MAX_POS = 30; // 한 사람이 가질 수 있는 종목 수(저장 크기와 가격 요청 수를 묶어 둔다)
 export const JOIN_PER_IP = 20; // 같은 인터넷에서 하루에 새로 만들 수 있는 아이디 수(회사·통신사 공용 주소를 생각해 넉넉히)
@@ -12,15 +13,16 @@ const NICK = /^[가-힣a-zA-Z0-9]{2,10}$/, OID = /^[a-z0-9]{16,40}$/, TOKEN = /^
 const STAFF = /^(admin|administrator|operator|official|fireportfolio|운영자|운영진|관리자|공식|파이어포트폴리오)\d*$/; // 운영자로 보이는 아이디
 
 export const SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, nick TEXT NOT NULL, nkey TEXT NOT NULL UNIQUE, code TEXT NOT NULL UNIQUE, league INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL, done TEXT NOT NULL DEFAULT '[]', ver INTEGER NOT NULL DEFAULT 1, born INTEGER NOT NULL, seen TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, nick TEXT NOT NULL, nkey TEXT NOT NULL UNIQUE, code TEXT NOT NULL UNIQUE, league INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 1, base REAL NOT NULL DEFAULT 1000, state TEXT NOT NULL, done TEXT NOT NULL DEFAULT '[]', ver INTEGER NOT NULL DEFAULT 1, born INTEGER NOT NULL, seen TEXT NOT NULL)`,
   'CREATE TABLE IF NOT EXISTS sessions (tok TEXT PRIMARY KEY, pid TEXT NOT NULL, at INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS sessions_pid ON sessions (pid)',
   'CREATE TABLE IF NOT EXISTS joins (day TEXT NOT NULL, iph TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (day, iph))',
+  'CREATE TABLE IF NOT EXISTS boards (k TEXT PRIMARY KEY, at INTEGER NOT NULL, data TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS salts (day TEXT PRIMARY KEY, salt TEXT NOT NULL)',
 ];
 const noTable = (e) => /no such table/i.test(String(e?.message || e));
 /** 표가 없으면 만들고 한 번 더 */
-async function using(db, work) {
+export async function using(db, work) {
   try { return await work(); } catch (e) { if (!noTable(e)) throw e; await db.batch(SCHEMA.map((s) => db.prepare(s))); return work(); }
 }
 
@@ -54,7 +56,8 @@ export function nickProblem(v) {
   return STAFF.test(v.toLowerCase()) ? 'staff' : null;
 }
 const dayOf = (now) => new Date(now + 9 * 3600e3).toISOString().slice(0, 10); // 한국 날짜
-const view = (r, state) => ({ nick: r.nick, league: r.league, state });
+/** base = 이번 시즌이 시작할 때(또는 참가할 때)의 기준가. 시즌 수익률 = 지금 기준가 ÷ base − 1 */
+const view = (r, state) => ({ nick: r.nick, league: r.league, base: r.base ?? C.CONFIG.nav0, state });
 
 /** 하루짜리 비밀값과 섞은 IP. 비밀값은 다음 날 지워져서 저장된 값으로 IP를 거꾸로 알아낼 수 없다 */
 async function ipKey(db, ip, day) {
@@ -67,18 +70,19 @@ async function ipKey(db, ip, day) {
 }
 const newToken = async () => { const token = b64(rand(32)); return { token, tok: await sha(token) }; };
 
-/** 새 아이디. again = 이 브라우저에서 예전에 만든 적이 있음 → 재도전 리그 */
-export async function join(db, { nick, ip, again, now }) {
+/** 새 아이디. had = 이 브라우저에서 예전에 만든 횟수(1 이상이면 재도전 리그) */
+export async function join(db, { nick, ip, had = 0, now, bulk }) {
   const n = typeof nick === 'string' ? nick.normalize('NFC').trim() : '', bad = nickProblem(n);
   if (bad) return { ok: false, why: bad };
   return using(db, async () => {
+    if (!(await roll(db, now, bulk))) return { ok: false, why: 'busy' };
     const day = dayOf(now), iph = await ipKey(db, ip, day);
     const used = await db.prepare('SELECT n FROM joins WHERE day = ?1 AND iph = ?2').bind(day, iph).first();
     if ((used?.n || 0) >= JOIN_PER_IP) return { ok: false, why: 'joins' };
-    const id = b64(rand(12)), code = newCode(), { token, tok } = await newToken(), state = C.newGame(C.CONFIG, now), league = again ? 1 : 0;
+    const id = b64(rand(12)), code = newCode(), { token, tok } = await newToken(), state = C.newGame(C.CONFIG, now), league = had > 0 ? 1 : 0;
     try {
       await db.batch([ // 하나라도 안 되면 모두 취소된다
-        db.prepare('INSERT INTO players (id, nick, nkey, code, league, state, born, seen) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)').bind(id, n, n.toLowerCase(), await codeHash(readCode(code)), league, JSON.stringify(state), now, day),
+        db.prepare('INSERT INTO players (id, nick, nkey, code, league, tries, state, born, seen) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)').bind(id, n, n.toLowerCase(), await codeHash(readCode(code)), league, had + 1, JSON.stringify(state), now, day),
         db.prepare('INSERT INTO sessions (tok, pid, at) VALUES (?1, ?2, ?3)').bind(tok, id, now),
         db.prepare('INSERT INTO joins (day, iph, n) VALUES (?1, ?2, 1) ON CONFLICT(day, iph) DO UPDATE SET n = n + 1').bind(day, iph),
       ]);
@@ -92,7 +96,7 @@ export async function login(db, { code, now }) {
   const c = readCode(code);
   if (!c) return { ok: false, why: 'code' };
   return using(db, async () => {
-    const r = await db.prepare('SELECT id, nick, league, state FROM players WHERE code = ?1').bind(await codeHash(c)).first();
+    const r = await db.prepare('SELECT id, nick, league, base, state FROM players WHERE code = ?1').bind(await codeHash(c)).first();
     if (!r) return { ok: false, why: 'nocode' };
     const { token, tok } = await newToken();
     await db.batch([
@@ -107,11 +111,12 @@ export async function login(db, { code, now }) {
 async function who(db, token) {
   if (!TOKEN.test(token || '')) return null;
   const tok = await sha(token);
-  const r = await using(db, () => db.prepare('SELECT p.id, p.nick, p.league, p.state, p.done, p.ver, p.seen FROM sessions s JOIN players p ON p.id = s.pid WHERE s.tok = ?1').bind(tok).first());
+  const r = await using(db, () => db.prepare('SELECT p.id, p.nick, p.league, p.base, p.state, p.done, p.ver, p.seen FROM sessions s JOIN players p ON p.id = s.pid WHERE s.tok = ?1').bind(tok).first());
   return r && { ...r, tok };
 }
 const OUT = { ok: false, why: 'auth' };
-export async function me(db, { token, now }) {
+export async function me(db, { token, now, bulk }) {
+  if (TOKEN.test(token || '')) await using(db, () => roll(db, now, bulk));
   const r = await who(db, token);
   if (!r) return OUT;
   const day = dayOf(now);
@@ -136,10 +141,11 @@ export async function recode(db, { token }) {
 
 // ---------------------------------------------------------------- 체결
 /** body = { oid, side: 'buy'|'sell', sym, amount(살 때 원) | ratio(팔 때 0~1) }. quotesFor(syms) → { q, fx } */
-export async function order(db, { token, body, now, quotesFor }) {
+export async function order(db, { token, body, now, quotesFor, bulk }) {
   const { oid, side, sym, amount, ratio } = body || {};
   if (typeof oid !== 'string' || !OID.test(oid) || (side !== 'buy' && side !== 'sell')) return { ok: false, why: 'amount' };
   if (!C.symOk(sym)) return { ok: false, why: 'symbol' };
+  if (TOKEN.test(token || '') && !(await using(db, () => roll(db, now(), bulk)))) return { ok: false, why: 'busy' }; // 시즌이 막 바뀌었으면 기준가부터 맞춘다
   let r = await who(db, token);
   if (!r) return OUT;
   let quote = null, fx = null;
