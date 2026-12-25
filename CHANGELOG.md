@@ -11,6 +11,8 @@
 
 <!-- 다음 실제 배포에 들어갈 변경을 여기에 적는다. 비워 두면 커밋 제목으로 채운다. -->
 
+- USDC 화면의 달러 스테이블코인 목록이 정해 둔 11개 대신 공급량 상위 15개를 자동으로 보여 줘요. 새로 커진 코인도 알아서 들어와요 <!-- EN The dollar stablecoin list now shows the 15 largest by supply automatically, so fast-growing coins appear on their own. -->
+
 ## v2026.12.25-4 — 2026-12-25
 
 [이 버전 보기](https://290b9a90.my-fire-portfolio.pages.dev) · 커밋 `48c025d`

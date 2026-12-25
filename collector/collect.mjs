@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collectGurus } from './gurus.mjs';
+import { ISSUERS, topStables } from './stables.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_DIR = path.join(ROOT, 'data');
@@ -36,19 +37,6 @@ const RPC = {
   eth: ['https://eth.drpc.org', 'https://ethereum-rpc.publicnode.com'],
 };
 
-const STABLE_ROWS = [
-  { id: '1', sym: 'USDT', issuer: 'Tether · 1위' },
-  { id: '2', sym: 'USDC', issuer: 'Circle', circle: true },
-  { id: '209', sym: 'USDS', issuer: 'Sky(구 Maker)' },
-  { id: '146', sym: 'USDe', issuer: 'Ethena · 합성 달러' },
-  { id: '5', sym: 'DAI', issuer: 'Sky(구 Maker)' },
-  { id: '262', sym: 'USD1', issuer: 'World Liberty Financial' },
-  { id: '286', sym: 'USDG', issuer: 'Paxos · Global Dollar Network' },
-  { id: '120', sym: 'PYUSD', issuer: 'PayPal' },
-  { id: '250', sym: 'RLUSD', issuer: 'Ripple' },
-  { id: '119', sym: 'FDUSD', issuer: 'First Digital' },
-  { id: '343', sym: 'USAT', issuer: 'Tether 미국용' },
-];
 const PRODUCT_ROWS = [
   { id: '237', sym: 'USYC', issuer: 'Circle 토큰화 MMF', circle: true },
   { id: '50', sym: 'EURC', issuer: 'Circle 유로 코인', circle: true, cur: 'EUR' },
@@ -175,7 +163,7 @@ async function collectStables() {
       ch30: m ? cur / m - 1 : null,
     };
   };
-  const rows = STABLE_ROWS.map(row).filter(Boolean);
+  const rows = topStables(d.peggedAssets).map((a) => row({ id: a.id, sym: a.symbol, issuer: ISSUERS[a.id] || a.name, circle: a.id === '2' }));
   const products = PRODUCT_ROWS.map(row).filter(Boolean);
   const usdc = rows.find((r) => r.sym === 'USDC');
   return { totalUsd, usdcShare: usdc.share, rows, products };
