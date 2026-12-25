@@ -10,6 +10,7 @@ import { draw, el, h, pa, rc, st } from './game-svg.js';
 
 const $ = (id) => document.getElementById(id);
 const TEST = location.hostname !== 'my-fire-portfolio.pages.dev';
+let people = null; // 테스트 사이트의 달력·랭킹 미리 보기
 let practice = null; // 테스트 사이트의 '장 열린 척' 연습 칸을 그리는 함수
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 function e(tag, p, ...kids) {
@@ -137,6 +138,7 @@ function onPrices() { const s = C.remember(G, quotes, fxRate()); if (s !== G) { 
 
 // ---------------------------------------------------------------- 화면 전환
 function go(v, o = {}) {
+  people?.leave();
   view = v;
   if ('sym' in o) sym = o.sym;
   $('stage').classList.toggle('compact', v === 'trade' || v === 'stock');
@@ -151,7 +153,8 @@ function render(anim) {
   R = {};
   const P = $('panel');
   P.className = 'panel' + (anim ? ' in' : '') + (view === 'title' ? ' title' : '');
-  ({ title: vTitle, intro: vIntro, home: vHome, trade: vTrade, stock: vStock, cal: () => vSoon('cal'), rank: () => vSoon('rank') })[view](P);
+  ({ title: vTitle, intro: vIntro, home: vHome, trade: vTrade, stock: vStock, cal: () => (people ? people.draw('cal', P) : vSoon('cal')), rank: () => (people ? people.draw('rank', P) : vSoon('rank')) })[view](P);
+  if (people && view === 'home') P.firstElementChild.after(people.home() || '');
   if (practice && (view === 'home' || view === 'trade' || view === 'stock')) P.prepend(practice());
   menu(); footer();
 }
@@ -202,6 +205,7 @@ function hello() {
   else if (view === 'home') say('me', D().lines[level]);
   else if (view === 'trade') say('me', T('askWhat'));
   else if (view === 'stock') { talk.last = null; talk(); }
+  else if (people) people.hello();
   else say('guide', T(view === 'cal' ? 'calSay' : 'rankSay'));
 }
 
@@ -462,6 +466,13 @@ if (TEST) import('./game-lab-practice.js').then((m) => {
       setScene({}, 'fade'); refresh(); due.hold = 0; go(view); hello(); if (view === 'stock') spark(sym);
     } });
   if (view !== 'title' && view !== 'intro' && !$('practice')) $('panel').prepend(practice());
+}, () => {});
+
+// 여러 사람이 들어온 달력·랭킹·아이디 등록 미리 보기(lab/game-lab-people.js) — 이것도 테스트 사이트에만 있다
+if (TEST) import('./game-lab-people.js').then((m) => {
+  people = m.default({ e, btn, put, say, setScene, go: (v) => { go(v); hello(); }, me: () => ({ r: C.returnRate(G, quotes, fxRate()), t: C.total(G, quotes, fxRate()) }),
+    celebrate: () => { mood('happy', 3200, true); if (!calm.matches) { const c = confetti(60); $('fx').append(c); setTimeout(() => c.remove(), 3400); } } });
+  if (view === 'home' || view === 'cal' || view === 'rank') { render(); if (view !== 'home') hello(); }
 }, () => {});
 
 // ---------------------------------------------------------------- 시작
