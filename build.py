@@ -126,7 +126,9 @@ if _esb and _min:
     _before = sum(os.path.getsize(f) for f in _min)
     # 리눅스(GitHub·클라우드)에서는 이 파일이 실행 파일 자체라 node 없이 바로 돌린다
     _run = [_esb] if open(_esb, 'rb').read(4) == b'\x7fELF' else ['node', _esb]
-    r = subprocess.run([*_run, *_min, '--minify', '--charset=utf8', '--log-level=warning', '--allow-overwrite', '--outdir=' + os.path.join(DIST, 'assets')], capture_output=True, text=True, encoding='utf-8')
+    r = subprocess.run([*_run, *_min, '--minify', '--charset=utf8', '--log-level=warning', '--allow-overwrite', '--outdir=' + os.path.join(DIST, 'assets')], capture_output=True, text=True, encoding='utf-8', errors='replace')  # 경고문의 한글이 잘려 와도 멈추지 않게
+    if r.stderr.strip():
+        print('minify 경고: ' + r.stderr.strip()[:600])
     if r.returncode != 0:
         sys.exit('minify 실패: ' + (r.stderr or r.stdout)[:2000])
     print(f'minify: {_before // 1024} KB → {sum(os.path.getsize(f) for f in _min) // 1024} KB')

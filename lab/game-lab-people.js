@@ -21,7 +21,7 @@ const KO = {
   opt: ['현금으로 내기', '주식 팔아서 내기', '안 내기 (빨간딱지)', '모른 척하기 (평판 하락)'], did: ['현금으로 냈어요', '주식을 팔아서 냈어요', '못 냈어요 (빨간딱지)', '모른 척했어요 (평판 하락)'],
   league: ['정식 랭킹', '재도전 리그'], ret: '시즌 수익률', place: '{n}위', of: '정식 랭킹 {n}명 중', tries: '{n}번째 시도', total: '총자산 {w}', between: '{a}위부터 {b}위까지 {n}명', podium: '랭킹 시상대',
   joinH: '내 순위도 볼까요?', joinB: '아이디 하나만 정하면 랭킹에 올라요. 이메일과 비밀번호는 필요 없어요.', join: '랭킹 참가하기', have: '이미 아이디가 있어요', homeJoin: '다른 사람들과 겨뤄 볼까요?', homeJoinS: '참가자 {n}명 · 아이디만 정하면 돼요',
-  mine: '나', manage: '내 아이디 관리',
+  manage: '내 아이디 관리',
   names: ['월급루팡', '존버는승리', '배당요정', '퇴근요정', '커피값벌자', '차트보는고양이', '익절은언제나', '물타기장인', '조용한은퇴', '적금깬사람'], near: ['오늘도야근', '점심은김밥', '개미한마리', '내일은오른다'], retry: ['한방인생', '다시시작', '칠전팔기', '이번엔진짜', '파산은처음'],
   ev: { land: ['집주인', '월세·생활비', ['새해 복 많이 받아요! 그런데 월세는 오늘까지인 거 알죠?', '한 달이 참 빨라요. 월세 부탁해요.', '이번 달도 잘 부탁해요.', '시즌 마지막 월세예요. 수고 많았어요!']], friend: ['대학 동기', '동기 결혼식', ['나 결혼해! 올 거지? 축의금은 10만원이면 돼.']], mom: ['엄마', '아빠 생신', ['얘, 이번 주 아빠 생신인 거 안 잊었지? 다 같이 밥 먹자.']], pay: '월급' },
 };
@@ -36,7 +36,7 @@ const EN = {
   opt: ['Pay in cash', 'Sell stock to pay', 'Don’t pay (red tag)', 'Ignore it (reputation drops)'], did: ['Paid in cash', 'Sold stock to pay', 'Couldn’t pay (red tag)', 'Ignored it (reputation drops)'],
   league: ['Main ranking', 'Comeback league'], ret: 'Season return', place: '#{n}', of: 'out of {n} in the main ranking', tries: 'Attempt {n}', total: 'Assets {w}', between: '{n} players from #{a} to #{b}', podium: 'Ranking podium',
   joinH: 'Want to see your rank?', joinB: 'Just pick an ID to join. No email or password needed.', join: 'Join the ranking', have: 'I already have an ID', homeJoin: 'Ready to take on others?', homeJoinS: '{n} players · just pick an ID',
-  mine: 'Me', manage: 'Manage my ID',
+  manage: 'Manage my ID',
   names: ['PayThief', 'HoldToWin', 'DivFairy', 'OffAt6', 'CoffeeFund', 'ChartCat', 'TakeProfit', 'DipBuyer', 'QuietExit', 'BrokeMyCD'], near: ['LateAgain', 'KimbapDay', 'OneAnt', 'UpTomorrow'], retry: ['AllOrNone', 'StartOver', 'SevenFalls', 'ThisTime', 'FirstBust'],
   ev: { land: ['Landlord', 'Rent & living costs', ['Happy New Year! You do know rent is due today, right?', 'A month flies by. Rent, please.', 'Counting on you again this month.', 'Last rent of the season. Well done!']], friend: ['College friend', 'A friend’s wedding', ['I’m getting married! You’re coming, right? ₩100K is plenty for the gift.']], mom: ['Mom', 'Dad’s birthday', ['You didn’t forget Dad’s birthday this week, did you? Let’s all have dinner.']], pay: 'Payday' },
 };
