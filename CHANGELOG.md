@@ -11,6 +11,10 @@
 
 <!-- 다음 실제 배포에 들어갈 변경을 여기에 적는다. 비워 두면 커밋 제목으로 채운다. -->
 
+- 홈의 '퇴사까지'가 바로 보여요. 마지막 시세로 먼저 계산해 보여 주고, 새 시세가 오면 바꿔요 <!-- EN Road to FIRE now shows right away on the home screen, using the last prices first and updating when new ones arrive. -->
+- 종목을 6개 넘게 추가하면 일부 시세가 비어 '퇴사까지'가 계산되지 않던 문제 수정(서버가 한 번에 물어볼 수 있는 수를 넘김) <!-- internal -->
+- 아래 '지금 종목'에 CRCA를 골라도 CRCL로 나오던 표시 수정 <!-- internal -->
+
 ## v2026.12.25-1 — 2026-12-25
 
 [이 버전 보기](https://ae72eb5f.my-fire-portfolio.pages.dev) · 커밋 `045ad79`
