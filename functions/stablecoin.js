@@ -51,13 +51,13 @@ function page(D, dailyLatest) {
     <div><span>달러 스테이블코인 전체</span><b>${usdKo(total)}</b><small><span class="${tone(tot1)}">1일 ${pctS(tot1, 2)}</span><br><span class="${tone(tot7)}">7일 ${pctS(tot7, 2)}</span></small></div>
     <div><span>USDC 유통량(서클 공식)</span><b>${usdKo(usdcNow)}</b><small><span class="${tone(d7 ? usdcNow / d7 - 1 : null)}">7일 ${pctS(d7 ? usdcNow / d7 - 1 : null, 2)}</span></small></div>
     <div><span>USDT 점유율</span><b>${pctP(usdt?.share)}</b><small>${usdKo(usdt?.supply)}</small></div>
-    <div><span>USDC 점유율</span><b>${pctP(usdc?.share ?? S.usdcShare)}</b><small>2위 · 서클 발행</small></div>
+    <div><span>USDC 점유율</span><b>${pctP(usdc?.share ?? S.usdcShare)}</b><small>${rows.indexOf(usdc) + 1}위 · 서클 발행</small></div>
   </div>
   <p style="margin-top:14px"><a class="lp-cta" href="${go}#usdc">실시간 USDC 대시보드 열기 →</a></p>
 </section>
 <section class="lp-sec"><h2>발행사 순위</h2>
   <div class="div-scroll"><table class="dl-tbl"><thead><tr><th>#</th><th>코인 · 발행사</th><th>발행량</th><th>점유율</th><th>1일</th><th>7일</th><th>30일</th></tr></thead><tbody>
-  ${rows.slice(0, 11).map((r, i) => `<tr${r.sym === 'USDC' ? ' class="hl"' : ''}><td>${i + 1}</td><td><b>${esc(r.sym)}</b><small>${esc(String(r.issuer || '').split(' · ')[0])}</small></td><td>${usdKo(r.supply)}</td><td>${pctP(r.share)}</td><td class="${tone(r.ch1)}">${pctS(r.ch1)}</td><td class="${tone(r.ch7)}">${pctS(r.ch7)}</td><td class="${tone(r.ch30)}">${pctS(r.ch30)}</td></tr>`).join('')}
+  ${rows.slice(0, 15).map((r, i) => `<tr${r.sym === 'USDC' ? ' class="hl"' : ''}><td>${i + 1}</td><td><b>${esc(r.sym)}</b><small>${esc(String(r.issuer || '').split(' · ')[0])}</small></td><td>${usdKo(r.supply)}</td><td>${pctP(r.share)}</td><td class="${tone(r.ch1)}">${pctS(r.ch1)}</td><td class="${tone(r.ch7)}">${pctS(r.ch7)}</td><td class="${tone(r.ch30)}">${pctS(r.ch30)}</td></tr>`).join('')}
   </tbody></table></div>
   <p class="lp-note">달러에 연동된 주요 스테이블코인 기준(DefiLlama). 서클은 유로 스테이블코인 EURC(${usdKo((S.products || []).find((p) => p.sym === 'EURC')?.supply)} 상당)와 토큰화 머니마켓펀드 USYC도 발행해요.</p>
 </section>
@@ -95,7 +95,7 @@ ${news.length ? `<section class="lp-sec"><h2>최근 스테이블코인 뉴스</h
 
 export async function onRequestGet({ request, env, waitUntil }) {
   const url = new URL(request.url), host = url.hostname;
-  const cache = caches.default, key = new Request(`${url.origin}/stablecoin?v=3`);
+  const cache = caches.default, key = new Request(`${url.origin}/stablecoin?v=4`);
   const hit = await cache.match(key);
   if (hit) return respond(await hit.text(), 200, host, 600);
   const r = await fetch(`${url.origin}/api/data`, { headers: { accept: 'application/json' } }).catch(() => null);

@@ -375,6 +375,7 @@
         <li><b>EURC</b>: 서클의 유로 스테이블코인(€ 기준, 서클 공식 발행량).</li>
         <li><b>BUIDL</b>: BlackRock 토큰화 MMF — USYC와 비교용.</li>
       </ul>
+      <p>목록은 공급량이 많은 15개를 자동으로 골라요. 가격이 1달러에서 3% 넘게 벗어났거나 가격이 확인되지 않는 코인은 빼요.</p>
       <p>USYC·BUIDL은 점유율 계산에 포함되지만 결제용 스테이블코인과 성격이 달라 아래에 따로 표시합니다.</p>`,
     usdc: `
       <p>시장에 유통 중인 <b>USDC 총량</b>입니다. 헤드라인 숫자는 서클 공식 API의 현재 값(1분마다 갱신), 차트는 DefiLlama 일별 추이입니다.</p>
@@ -1371,7 +1372,7 @@
       const supply = r.cur === 'EUR' ? eur(r.sym === 'EURC' && eurcOfficial ? eurcOfficial : r.supply) : usd(off ? usdcOfficial : r.supply);
       const sh = off && shareNow != null ? shareNow : r.share;
       const share = isProduct ? '<td class="dim">–</td>' : `<td>${pctPlain(sh)}<span class="share-bar"><i style="width:${Math.min(100, sh * 100 / 0.6)}%"></i></span></td>`;
-      return `<tr${hl}><td class="name"><b>${r.sym}</b><span>${esc(r.issuer)}</span></td><td>${supply}</td>${share}
+      return `<tr${hl}><td class="name"><b>${esc(r.sym)}</b><span>${esc(r.issuer)}</span></td><td>${supply}</td>${share}
         <td class="${cls(r.ch1, 5e-5)}">${r.ch1 == null ? '–' : Math.abs(r.ch1) < 5e-5 ? '0.00%' : pct(r.ch1, Math.abs(r.ch1) < 0.001 ? 2 : 1)}</td><td class="${cls(r.ch7, 5e-5)}">${pct(r.ch7)}</td><td class="${cls(r.ch30, 5e-5)}">${pct(r.ch30)}</td></tr>`;
     };
     const shown = (r) => (r.sym === 'USDC' && usdcOfficial) || r.supply || 0; // 화면에 보이는 공급량(USDC는 서클 공식 값)으로 많은 순
@@ -1380,7 +1381,7 @@
     const SH = usdcShareSeries();
     card('stables', {
       title: '달러 스테이블코인 공급량',
-      sub: '경쟁 코인과 서클 자체 상품 · DefiLlama (USDC는 서클 공식 값)',
+      sub: '공급량 상위 15개와 서클 자체 상품 · DefiLlama (USDC는 서클 공식 값)',
       info: INFO.stables,
       body: `
         <div class="headline"><span class="lbl">USDC 점유율</span><span class="big">${pctPlain(x.c.v)}</span>${x.html.replace('class="', 'style="font:500 13px var(--mono)" class="')}</div>
@@ -2712,7 +2713,11 @@
         const cur = val(a.circulating), w = val(a.circulatingPrevWeek), m = val(a.circulatingPrevMonth), dd = val(a.circulatingPrevDay);
         return { ...r, supply: cur, share: r.cur === 'EUR' ? null : cur / totalUsd, ch1: dd ? cur / dd - 1 : null, ch7: w ? cur / w - 1 : null, ch30: m ? cur / m - 1 : null };
       };
-      const rows = d.stables.rows.map(upd), products = d.stables.products.map(upd);
+      // 공급량 상위 15개를 자동으로 고른다(수집기 collector/stables.mjs와 같은 규칙: 가격이 1달러에서 3% 안쪽으로 확인되는 코인만)
+      const usdv = (a) => a.circulating?.peggedUSD || 0, skip = new Set(d.stables.products.map((r) => r.id)), had = Object.fromEntries(d.stables.rows.map((r) => [r.id, r]));
+      const top = j.peggedAssets.filter((a) => a.pegType === 'peggedUSD' && !skip.has(a.id) && usdv(a) > 0 && a.price != null && Math.abs(a.price - 1) <= 0.03).sort((a, b) => usdv(b) - usdv(a)).slice(0, 15);
+      for (const k of ['1', '2']) if (byId[k] && !top.some((a) => a.id === k)) top.push(byId[k]); // 가격이 잠깐 비어도 USDT·USDC는 빠지지 않게
+      const rows = (top.length > 5 ? top.map((a) => had[a.id] || { id: a.id, sym: a.symbol, issuer: a.name, circle: false, cur: 'USD' }) : d.stables.rows).map(upd), products = d.stables.products.map(upd);
       d.stables = { ...d.stables, totalUsd, rows, products, usdcShare: rows.find((r) => r.sym === 'USDC')?.share };
       L.usdcShare = d.stables.usdcShare;
       const usdcNow = byId['2'] ? val(byId['2'].circulating) : null;

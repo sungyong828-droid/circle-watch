@@ -18,6 +18,12 @@
 - 게임 아이디와 기록은 '내 아이디 관리'에서 직접 지울 수 있고, 개인정보 처리방침과 이용 안내에 게임 내용을 추가했어요 <!-- EN You can delete your game ID and data yourself under Manage my ID, and the privacy policy and terms now cover the game. -->
 - 관리자 화면에서 불편한 게임 아이디를 순위표에서 가릴 수 있게 추가 <!-- internal -->
 - 게임 악용 막기: 돌려 쓴 욕설 거르기, 순위표에서 신고(세 사람이면 자동으로 이름 가림), 같은 인터넷·브라우저의 정식 랭킹 참가 한 주 세 번, 몰릴 때 새 참가부터 멈춤, 관리자 화면에 오늘 사용량 <!-- internal -->
+- USDC 화면의 달러 스테이블코인 목록이 정해 둔 11개 대신 공급량 상위 15개를 자동으로 보여 줘요. 새로 커진 코인도 알아서 들어와요 <!-- EN The dollar stablecoin list now shows the 15 largest by supply automatically, so fast-growing coins appear on their own. -->
+
+## v2026.12.25-4 — 2026-12-25
+
+[이 버전 보기](https://290b9a90.my-fire-portfolio.pages.dev) · 커밋 `48c025d`
+
 - USDC 화면의 달러 스테이블코인 목록이 공급량이 많은 순서로 나와요. 공급량이 바뀌면 순서도 바로 따라 바뀌어요 <!-- EN The dollar stablecoin list on the USDC tab is now ranked by supply, and the order updates as supply changes. -->
 
 ## v2026.12.25-3 — 2026-12-25
