@@ -11,6 +11,10 @@
 
 <!-- 다음 실제 배포에 들어갈 변경을 여기에 적는다. 비워 두면 커밋 제목으로 채운다. -->
 
+## v2026.12.25-4 — 2026-12-25
+
+[이 버전 보기](https://290b9a90.my-fire-portfolio.pages.dev) · 커밋 `48c025d`
+
 - USDC 화면의 달러 스테이블코인 목록이 공급량이 많은 순서로 나와요. 공급량이 바뀌면 순서도 바로 따라 바뀌어요 <!-- EN The dollar stablecoin list on the USDC tab is now ranked by supply, and the order updates as supply changes. -->
 
 ## v2026.12.25-3 — 2026-12-25
