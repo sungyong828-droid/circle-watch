@@ -96,7 +96,7 @@ async function run(width, lang, part) {
     await type('AAPL'); await until(`[...document.querySelectorAll('.item')].some((x) => /AAPL/.test(x.textContent))`, 'AAPL 검색'); await ev(`[...document.querySelectorAll('.item')].find((x) => / AAPL ·|^AAPL|AAPL ·/.test(x.textContent)).click()`);
     await until(`document.querySelector('.badge.live')`, '실시간 표시'); await sleep(900); await look('07-stock');
     await ev(`(() => { const r = document.getElementById('share'); r.value = 95; r.dispatchEvent(new Event('input')); })()`); await sleep(1800); await ok(`document.querySelector('.scene.sweating')`, '90% 넘으면 땀'); await look('08-sweat');
-    await ev(`document.querySelectorAll('.quick button')[3].click()`); await sleep(200); await click('.card > .btn.go'); await until(`document.querySelector('.own') && !document.querySelector('.own').hidden`, '사기'); await sleep(400); await ok(`JSON.parse(localStorage.getItem('fpg.save.v1')).cash === 0`, '전부 사면 현금 0'); await look('09-bought');
+    await ev(`document.querySelectorAll('.card .quick button')[3].click()`); await sleep(200); await click('.card > .btn.go'); await until(`document.querySelector('.own') && !document.querySelector('.own').hidden`, '사기'); await sleep(400); await ok(`JSON.parse(localStorage.getItem('fpg.save.v1')).cash === 0`, '전부 사면 현금 0'); await look('09-bought');
     // 60% 오르면 칭호 상승
     await ev(`__m.px.AAPL = 400`); await until(`document.querySelector('.band.on')`, '칭호 상승 띠', 100); await sleep(350); await look('10-levelup');
     await ev(`document.querySelector('[data-side="sell"]').click()`); await sleep(1600); await look('11-sell');
