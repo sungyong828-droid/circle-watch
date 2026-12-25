@@ -2629,3 +2629,20 @@ canvas[data-cz] { touch-action: pan-y; }
 .ct-earn em, .cth-e em { font-style: normal; font-weight: 700; }
 .ct-earn em.up { color: var(--up); } .ct-earn em.down { color: var(--down); }
 .cte-e { display: inline-grid; place-items: center; width: 15px; height: 15px; margin-right: 5px; border-radius: 50%; font: 700 9.5px/1 var(--sans); color: #fff; background: #6b7684; vertical-align: 1px; }
+/* 🔎 이슈 한눈에(뉴스 화면) */
+.iss-l { list-style: none; margin: 10px 0 0; padding: 0; }
+.iss-l > li { padding: 14px 0; border-top: 1px solid var(--line-soft); }
+.iss-l > li:first-child { border-top: 0; padding-top: 4px; }
+.iss-h { display: flex; align-items: baseline; gap: 8px; }
+.iss-h b { font-size: 15px; font-weight: 700; color: var(--ink); word-break: keep-all; }
+.iss-h small { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.iss-st { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 40px; margin: 8px 0 2px; padding: 8px 12px; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--surface-2); color: var(--ink-2); font: inherit; font-size: 13.5px; line-height: 1.5; text-align: left; word-break: keep-all; cursor: pointer; }
+.iss-st b { color: var(--ink); }
+.iss-st svg { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--faint); stroke-width: 2; }
+.iss-a { display: grid; gap: 2px; padding: 8px 0 2px; color: var(--ink); text-decoration: none; }
+.iss-a span { font-size: 14px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+.iss-a small, .iss-no { font-size: 12px; color: var(--muted); }
+.iss-no { margin: 6px 0 0; }
+.iss-l details.more { margin-top: 2px; }
+.iss-l details.more > summary { justify-content: flex-start; min-height: 36px; height: auto; padding: 4px 0; border: 0; background: none; font-size: 13px; color: var(--accent); }
+@media (min-width: 900px) { #c-upd, #c-supd, .iss-card { grid-column: 1 / -1; } .iss-l { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; } .iss-l > li:nth-child(2) { border-top: 0; padding-top: 4px; } }
