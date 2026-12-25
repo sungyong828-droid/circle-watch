@@ -11,6 +11,10 @@
 
 <!-- 다음 실제 배포에 들어갈 변경을 여기에 적는다. 비워 두면 커밋 제목으로 채운다. -->
 
+## v2026.12.25-3 — 2026-12-25
+
+[이 버전 보기](https://f0dc4a1a.my-fire-portfolio.pages.dev) · 커밋 `3467c95`
+
 - 뉴스 화면 맨 위에 '이슈 한눈에'가 생겼어요. 모든 종목의 최근 2주 기사를 실적, 계약, 규제 같은 이슈별로 묶고 지금 상태를 한 줄로 보여 줘요 <!-- EN The News tab now opens with an “at a glance” card for every stock: the last two weeks of stories grouped by topic, with a one-line status. -->
 - 영어 기사 제목의 한국어 번역과 한 줄 요약이 다시 나와요 <!-- EN Korean translations of headlines and one-line summaries are back. -->
 - 뉴스에서 소송 참가자 모집 광고와 시세 페이지를 걸러내고, 남의 회사 보도자료를 '공식 발표'에서 제외 <!-- internal -->
