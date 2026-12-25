@@ -1,5 +1,5 @@
-// 테스트 사이트 전용 — 여러 사람이 들어왔을 때의 달력·랭킹·아이디 등록 미리 보기.
-// 참가자·숫자는 모두 예시이고, 적은 아이디는 화면을 닫으면 사라진다(저장·전송하지 않음). 실제 사이트에는 들어가지 않는다(build.py).
+// 테스트 사이트 전용 — 여러 사람이 들어왔을 때의 달력·랭킹 미리 보기(3·4단계에서 진짜로 바뀐다).
+// 다른 참가자와 순위는 모두 예시다. 내 아이디와 거래만 진짜다(assets/game-account.js). 실제 사이트에는 들어가지 않는다(build.py).
 import { D, isEn, num, pct, won } from './game-i18n.js';
 import * as C from './game-core.js';
 import { session } from './game-market.js';
@@ -11,7 +11,7 @@ const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = n
 
 const TODAY = '2027-02-14', FIRST = '2027-01', LAST = '2027-04', END = '2027-04-01', ALL = 1284, MAIN = 1153;
 const KO = {
-  note: '미리 보기 · 모두 예시이고 저장되지 않아요.',
+  note: '미리 보기 · 모두 예시이고 저장되지 않아요.', noteR: '다른 참가자와 순위는 예시예요. 내 아이디와 거래는 진짜로 저장돼요.',
   calSay: '시즌 동안의 일정이에요. 갑작스러운 일은 당일에만 알 수 있게 가려져 있어요.',
   rankSay: ['첫 아이디만 오르는 정식 랭킹이에요. {n}일 남았어요.', '다시 만든 아이디끼리 겨루는 재도전 리그예요.'],
   season: '시즌 1', people: '{n}명 참가 중', left: '{n}일 남음', month: (y, m) => `${y}년 ${m}월`, prev: '이전 달', next: '다음 달', wd: ['일', '월', '화', '수', '목', '금', '토'],
@@ -21,16 +21,12 @@ const KO = {
   opt: ['현금으로 내기', '주식 팔아서 내기', '안 내기 (빨간딱지)', '모른 척하기 (평판 하락)'], did: ['현금으로 냈어요', '주식을 팔아서 냈어요', '못 냈어요 (빨간딱지)', '모른 척했어요 (평판 하락)'],
   league: ['정식 랭킹', '재도전 리그'], ret: '시즌 수익률', place: '{n}위', of: '정식 랭킹 {n}명 중', tries: '{n}번째 시도', total: '총자산 {w}', between: '{a}위부터 {b}위까지 {n}명', podium: '랭킹 시상대',
   joinH: '내 순위도 볼까요?', joinB: '아이디 하나만 정하면 랭킹에 올라요. 이메일과 비밀번호는 필요 없어요.', join: '랭킹 참가하기', have: '이미 아이디가 있어요', homeJoin: '다른 사람들과 겨뤄 볼까요?', homeJoinS: '참가자 {n}명 · 아이디만 정하면 돼요',
-  s1: '아이디를 정해 주세요', idL: '아이디', idPh: '예: 퇴사꿈나무', idHint: '한글·영문·숫자 2~10자. 모두에게 보이니 이름이나 전화번호는 쓰지 마세요.', short: '두 글자 이상 적어 주세요.', chars: '한글·영문·숫자만 쓸 수 있어요.', taken: '이미 다른 사람이 쓰는 아이디예요.', fine: '쓸 수 있는 아이디예요.',
-  fair: ['모두 1억원에서 새로 시작해요. 지금 혼자 한 연습 기록은 순위에 들어가지 않아요.', '첫 아이디만 정식 랭킹에 올라요. 파산해서 다시 만들면 재도전 리그로 가요.'], go: '이 아이디로 참가하기', cancel: '그만두기',
-  s2: '되찾기 코드를 적어 두세요', codeB: '휴대폰을 바꾸거나 기록이 지워졌을 때, 이 코드로 이어서 할 수 있어요.', codeW: '코드를 아는 사람은 내 아이디로 들어올 수 있으니 보여 주지 마세요.', sample: '예시 코드', saved: '적어 뒀어요',
-  back: '되찾기 코드를 넣어 주세요', backL: '되찾기 코드', backB: '아이디를 만들 때 받은 코드예요.', backGo: '이어서 하기', backNo: '코드는 FIRE-로 시작하는 12글자예요.',
-  done: '{n}님, 랭킹에 올랐어요!', doneB: '참가자 {n}번째예요.', quit: '참가 전으로 돌아가기',
+  mine: '나', manage: '내 아이디 관리',
   names: ['월급루팡', '존버는승리', '배당요정', '퇴근요정', '커피값벌자', '차트보는고양이', '익절은언제나', '물타기장인', '조용한은퇴', '적금깬사람'], near: ['오늘도야근', '점심은김밥', '개미한마리', '내일은오른다'], retry: ['한방인생', '다시시작', '칠전팔기', '이번엔진짜', '파산은처음'],
   ev: { land: ['집주인', '월세·생활비', ['새해 복 많이 받아요! 그런데 월세는 오늘까지인 거 알죠?', '한 달이 참 빨라요. 월세 부탁해요.', '이번 달도 잘 부탁해요.', '시즌 마지막 월세예요. 수고 많았어요!']], friend: ['대학 동기', '동기 결혼식', ['나 결혼해! 올 거지? 축의금은 10만원이면 돼.']], mom: ['엄마', '아빠 생신', ['얘, 이번 주 아빠 생신인 거 안 잊었지? 다 같이 밥 먹자.']], pay: '월급' },
 };
 const EN = {
-  note: 'Preview · all made up, nothing is saved.',
+  note: 'Preview · all made up, nothing is saved.', noteR: 'Other players and ranks are made up. Your ID and trades are real and saved.',
   calSay: 'Here’s the season schedule. Surprises stay hidden until the day they happen.',
   rankSay: ['The main ranking is for first IDs only. {n} days left.', 'The comeback league is for people on a second ID or later.'],
   season: 'Season 1', people: '{n} players', left: '{n} days left', month: (y, m) => new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }), prev: 'Previous month', next: 'Next month', wd: ['S', 'M', 'T', 'W', 'T', 'F', 'S'],
@@ -40,11 +36,7 @@ const EN = {
   opt: ['Pay in cash', 'Sell stock to pay', 'Don’t pay (red tag)', 'Ignore it (reputation drops)'], did: ['Paid in cash', 'Sold stock to pay', 'Couldn’t pay (red tag)', 'Ignored it (reputation drops)'],
   league: ['Main ranking', 'Comeback league'], ret: 'Season return', place: '#{n}', of: 'out of {n} in the main ranking', tries: 'Attempt {n}', total: 'Assets {w}', between: '{n} players from #{a} to #{b}', podium: 'Ranking podium',
   joinH: 'Want to see your rank?', joinB: 'Just pick an ID to join. No email or password needed.', join: 'Join the ranking', have: 'I already have an ID', homeJoin: 'Ready to take on others?', homeJoinS: '{n} players · just pick an ID',
-  s1: 'Pick your ID', idL: 'ID', idPh: 'e.g. QuitDreamer', idHint: '2–10 letters or numbers. Everyone can see it, so don’t use your real name or phone number.', short: 'Use at least 2 characters.', chars: 'Letters and numbers only.', taken: 'Someone already uses this ID.', fine: 'This ID is available.',
-  fair: ['Everyone starts fresh at ₩100M. Your solo practice doesn’t count toward the ranking.', 'Only your first ID enters the main ranking. If you go bust, your next one joins the comeback league.'], go: 'Join with this ID', cancel: 'Cancel',
-  s2: 'Write down your recovery code', codeB: 'Use it to pick up where you left off if you change phones or lose your data.', codeW: 'Anyone with this code can use your ID, so keep it to yourself.', sample: 'Example code', saved: 'I wrote it down',
-  back: 'Enter your recovery code', backL: 'Recovery code', backB: 'You got it when you created your ID.', backGo: 'Continue', backNo: 'The code has 12 characters and starts with FIRE-.',
-  done: '{n}, you’re in the ranking!', doneB: 'You’re player number {n}.', quit: 'Go back to before joining',
+  mine: 'Me', manage: 'Manage my ID',
   names: ['PayThief', 'HoldToWin', 'DivFairy', 'OffAt6', 'CoffeeFund', 'ChartCat', 'TakeProfit', 'DipBuyer', 'QuietExit', 'BrokeMyCD'], near: ['LateAgain', 'KimbapDay', 'OneAnt', 'UpTomorrow'], retry: ['AllOrNone', 'StartOver', 'SevenFalls', 'ThisTime', 'FirstBust'],
   ev: { land: ['Landlord', 'Rent & living costs', ['Happy New Year! You do know rent is due today, right?', 'A month flies by. Rent, please.', 'Counting on you again this month.', 'Last rent of the season. Well done!']], friend: ['College friend', 'A friend’s wedding', ['I’m getting married! You’re coming, right? ₩100K is plenty for the gift.']], mom: ['Mom', 'Dad’s birthday', ['You didn’t forget Dad’s birthday this week, did you? Let’s all have dinner.']], pay: 'Payday' },
 };
@@ -72,9 +64,9 @@ const ICO = {
 const ico = (k, cls = 'pv-i') => draw(h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: cls }, ICO[k]()));
 const kind = (x) => (x.pay ? 'pay' : x.q ? 'q' : x.big ? 'rent' : 'life');
 
-export default function people({ e, btn, put, say, setScene, go, celebrate, me }) {
-  let id = null, code = '', step = null, league = 0, month = TODAY.slice(0, 7), pick = TODAY, choice = null, dirty = false, view = '', draft = '';
-  const $ = (x) => document.getElementById(x), note = () => e('div', { class: 'stop calm' }, '🧪 ' + L().note);
+export default function people({ e, btn, put, say, setScene, go, me, open, nick, league: myLeague }) {
+  let league = 0, month = TODAY.slice(0, 7), pick = TODAY, choice = null, dirty = false, view = '';
+  const $ = (x) => document.getElementById(x), note = (k = 'note') => e('div', { class: 'stop calm' }, '🧪 ' + L()[k]);
   const face = (lv, mood) => { const s = portrait(LOOKS[lv], { words: D().words, face: true, mood }); s.setAttribute('aria-hidden', 'true'); s.removeAttribute('role'); return s; };
   const off = (d) => { const o = []; if (![0, 6].includes(new Date(d + 'T12:00:00Z').getUTCDay())) { if (!session('KR', Date.parse(d + 'T11:00:00+09:00')).open) o.push(L().offK); if (!session('US', Date.parse(d + 'T12:00:00-05:00')).open) o.push(L().offU); } return o; };
   const speak = (name, line) => { say('guide', line); $('who').textContent = name; $('who').className = 'who guest'; $('say-sr').textContent = name + ': ' + line; };
@@ -116,10 +108,14 @@ export default function people({ e, btn, put, say, setScene, go, celebrate, me }
 
   // ------------------------------------------------ 랭킹
   function board() {
-    const W = L();
-    if (league) return { list: RETRY.map((x, i) => ({ n: i + 1, name: W.retry[i], r: x[0], t: x[1], tr: x[2] })) };
+    const W = L(), id = nick(), inR = myLeague() === 1;
+    if (league) {
+      const list = RETRY.map((x, i) => ({ name: W.retry[i], r: x[0], t: x[1], tr: x[2] }));
+      if (id && inR) { const M = me(); list.push({ name: id, r: M.r * 100, t: M.t, tr: 2, me: true }); list.sort((a, b) => b.r - a.r); }
+      return { list: list.map((x, i) => ({ ...x, n: i + 1 })) };
+    }
     const top = TOP.map((x, i) => ({ name: W.names[i], r: x[0], t: x[1], tr: 1 }));
-    if (!id) return { list: top.map((x, i) => ({ ...x, n: i + 1 })) };
+    if (!id || inR) return { list: top.map((x, i) => ({ ...x, n: i + 1 })) };
     const M = me(), mine = { name: id, r: M.r * 100, t: M.t, tr: 1, me: true };
     if (mine.r > TOP.at(-1)[0]) return { list: [...top, mine].sort((a, b) => b.r - a.r).map((x, i) => ({ ...x, n: i + 1 })), mine };
     const k = Math.max(12, rankOf(mine.r)), near = (d, i) => ({ n: k + d, name: W.near[i], r: mine.r - d * 0.02 - Math.sign(d) * 0.01, t: [1.02e8, 1.6e8, 0.98e8, 3.1e8][i], tr: 1 });
@@ -127,14 +123,14 @@ export default function people({ e, btn, put, say, setScene, go, celebrate, me }
   }
   const row = (x) => e('div', { class: 'pv-r' + (x.me ? ' me' : ''), role: 'listitem' }, e('b', { class: 'pv-n' }, n0(x.n)), face(C.level(x.t), x.n < 4 ? 'happy' : undefined), e('div', {}, e('b', {}, x.name, x.me && e('em', {}, L().mine)), e('small', {}, D().titles[C.level(x.t)]), e('small', {}, [league ? f(L().tries, { n: x.tr }) : '', f(L().total, { w: won(x.t) })].filter(Boolean).join(' · '))), e('b', { class: x.r <= -0.05 ? 'down' : x.r >= 0.05 ? 'up' : '' }, pct(x.r / 100, 1)));
   function ranking(P) {
-    const W = L(), B = board(), mine = B.mine && (B.around ? B.mine : B.list.find((x) => x.me));
+    const W = L(), B = board(), id = nick(), mine = B.mine && (B.around ? B.mine : B.list.find((x) => x.me));
     const seg = e('div', { class: 'seg', role: 'group' }, W.league.map((t, i) => e('button', { type: 'button', 'aria-pressed': String(league === i), onclick: () => { league = i; show(); say('guide', f(W.rankSay[i], { n: daysTo })); } }, t)));
-    put(P, note(),
+    put(P, note('noteR'),
       e('div', { class: 'pv-top' }, e('b', {}, W.season), e('span', {}, f(W.people, { n: n0(league ? ALL - MAIN : MAIN + (id ? 1 : 0)) })), e('span', {}, f(W.left, { n: daysTo }))),
-      league ? null : mine ? e('div', { class: 'pv-me' }, e('div', {}, e('small', {}, id), e('b', {}, f(W.place, { n: n0(mine.n) })), e('small', {}, f(W.of, { n: n0(MAIN + 1) }))), e('div', {}, e('small', {}, W.ret), e('b', {}, pct(mine.r / 100, 1))))
-        : e('div', { class: 'card' }, e('h2', {}, W.joinH), e('p', { class: 'note' }, W.joinB), btn(W.join, () => open(1), 'go'), btn(W.have, () => open(9), 'small')),
+      league || (id && !mine) ? null : mine ? e('div', { class: 'pv-me' }, e('div', {}, e('small', {}, id), e('b', {}, f(W.place, { n: n0(mine.n) })), e('small', {}, f(W.of, { n: n0(MAIN + 1) }))), e('div', {}, e('small', {}, W.ret), e('b', {}, pct(mine.r / 100, 1))))
+        : e('div', { class: 'card' }, e('h2', {}, W.joinH), e('p', { class: 'note' }, W.joinB), btn(W.join, () => open('join'), 'go'), btn(W.have, () => open('back'), 'small')),
       seg, e('div', { class: 'card pv-l', role: 'list' }, B.list.map(row), B.around && e('p', { class: 'pv-gap' }, f(W.between, { a: 11, b: n0(B.around[0].n - 1), n: n0(B.around[0].n - 11) })), B.around?.map(row)),
-      id && !league && btn(W.quit, () => { id = null; show(); }, 'small'));
+      id && btn(W.manage, () => open('mine'), 'small'));
     podium(B.list.slice(0, 3));
   }
   function podium(A) {
@@ -147,30 +143,11 @@ export default function people({ e, btn, put, say, setScene, go, celebrate, me }
     $('podium')?.remove(); $('art').append(draw(v));
   }
 
-  // ------------------------------------------------ 아이디 등록(1 아이디 → 2 되찾기 코드 → 3 완료 / 9 이미 있음)
-  const open = (s) => { step = s; if (view !== 'rank') go('rank'); else show(); scrollTo(0, 0); };
-  const check = (v) => { const W = L(), k = [...v].length; if (!v) return ['', false]; if (!/^[가-힣a-zA-Z0-9]+$/.test(v)) return [/^[ㄱ-ㅎㅏ-ㅣ가-힣a-zA-Z0-9]+$/.test(v) ? '' : W.chars, false]; if (k < 2) return [W.short, false]; if ([...W.names, ...W.near, ...W.retry].some((x) => x.toLowerCase() === v.toLowerCase())) return [W.taken, false]; return [W.fine, true]; };
-  function form(P) {
-    const W = L(), cancel = btn(W.cancel, () => { step = null; show(); });
-    $('podium')?.remove();
-    if (step === 1) {
-      const input = e('input', { id: 'pv-id', maxlength: 10, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: W.idPh, 'aria-describedby': 'pv-m pv-h' }), msg = e('p', { id: 'pv-m', class: 'pv-msg', role: 'status' }), ok = btn(W.go, () => { id = input.value.trim(); code = 'FIRE-7K2M-91QX'; step = 2; show(); scrollTo(0, 0); }, 'go');
-      const up = () => { draft = input.value; const [t, y] = check(input.value.trim()); msg.textContent = t; msg.className = 'pv-msg ' + (y ? 'yes' : 'no'); ok.disabled = !y; };
-      input.value = draft; input.addEventListener('input', up); up();
-      put(P, note(), e('div', { class: 'card pv-f' }, e('h2', {}, W.s1), e('div', {}, e('label', { for: 'pv-id' }, W.idL), input, msg, e('p', { id: 'pv-h', class: 'note' }, W.idHint)), e('ul', {}, W.fair.map((x) => e('li', {}, x))), ok, cancel));
-    } else if (step === 2) {
-      put(P, note(), e('div', { class: 'card pv-f' }, e('h2', {}, W.s2), e('p', { class: 'note' }, W.codeB), e('div', { class: 'pv-code' }, e('small', {}, W.sample), e('b', {}, code)), e('p', { class: 'note' }, W.codeW), btn(W.saved, () => { step = null; league = 0; draft = ''; show(); scrollTo(0, 0); say('guide', f(W.done, { n: id }) + ' ' + f(W.doneB, { n: n0(ALL + 1) })); celebrate(); }, 'go')));
-    } else {
-      const input = e('input', { id: 'pv-id', maxlength: 14, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'FIRE-0000-0000' }), msg = e('p', { class: 'pv-msg no', role: 'status' });
-      put(P, note(), e('div', { class: 'card pv-f' }, e('h2', {}, W.back), e('p', { class: 'note' }, W.backB), e('div', {}, e('label', { for: 'pv-id' }, W.backL), input, msg), btn(W.backGo, () => { if (!/^FIRE-?[A-Z0-9]{4}-?[A-Z0-9]{4}$/i.test(input.value.trim())) { msg.textContent = W.backNo; return; } id = isEn() ? 'QuitDreamer' : '퇴사꿈나무'; step = null; league = 0; show(); scrollTo(0, 0); celebrate(); }, 'go'), cancel));
-    }
-  }
-
-  function show(keep) { const P = $('panel'); if (view === 'cal') { calendar(P); if (!keep) calScene(); } else { $('podium')?.remove(); if (step) form(P); else ranking(P); } }
+  function show(keep) { const P = $('panel'); if (view === 'cal') { calendar(P); if (!keep) calScene(); } else { $('podium')?.remove(); ranking(P); } }
   return {
-    draw(v, P) { view = v; if (v === 'cal') { month = TODAY.slice(0, 7); pick = TODAY; calendar(P); } else if (step) form(P); else ranking(P); },
-    hello() { if (view === 'cal') calScene(); else say('guide', step ? L().joinB : f(L().rankSay[league], { n: daysTo })); },
-    leave() { view = ''; step = null; $('podium')?.remove(); if (dirty) { dirty = false; setScene(); } },
-    home: () => (id ? null : e('button', { type: 'button', class: 'card pv-home', onclick: () => { go('rank'); open(1); } }, ico('q', 'pv-i none'), e('span', {}, e('b', {}, L().homeJoin), e('small', {}, f(L().homeJoinS, { n: n0(ALL) }))), e('span', { 'aria-hidden': 'true' }, '›'))),
+    draw(v, P) { view = v; if (v === 'cal') { month = TODAY.slice(0, 7); pick = TODAY; calendar(P); } else { league = nick() ? myLeague() : league; ranking(P); } },
+    hello() { if (view === 'cal') calScene(); else say('guide', f(L().rankSay[league], { n: daysTo })); },
+    leave() { view = ''; $('podium')?.remove(); if (dirty) { dirty = false; setScene(); } },
+    home: () => (nick() ? null : e('button', { type: 'button', class: 'card pv-home', onclick: () => open('join') }, ico('q', 'pv-i none'), e('span', {}, e('b', {}, L().homeJoin), e('small', {}, f(L().homeJoinS, { n: n0(ALL) }))), e('span', { 'aria-hidden': 'true' }, '›'))),
   };
 }

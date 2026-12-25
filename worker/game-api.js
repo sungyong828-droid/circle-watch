@@ -85,10 +85,8 @@ async function cached(cache, k) {
 }
 const store = (cache, ctx, k, v) => ctx.waitUntil(cache.put(cacheKey(k), new Response(JSON.stringify({ at: Date.now(), v }), { headers: { 'cache-control': `public, max-age=${KEEP_MS / 1000}` } })).catch(() => {}));
 
-// GET /api/game/quote?s=005930.KS,SOXL
-export async function gameQuote(url, cache, ctx) {
-  const syms = parseSyms(url.searchParams.get('s'));
-  if (!syms) return json({ error: 'bad symbol' }, 400);
+/** 형식을 확인한 종목들의 가격과 환율. 화면(/quote)과 서버 체결(/order)이 같은 값을 쓴다 */
+export async function quotesFor(syms, cache, ctx) {
   const q = {}, miss = [];
   const us = syms.some((s) => !KR_RE.test(s));
   const [, fxHit] = await Promise.all([
@@ -105,7 +103,14 @@ export async function gameQuote(url, cache, ctx) {
   for (const s of miss) if (!q[s].err) store(cache, ctx, 'q/' + s, q[s]);
   const fx = F && F.r > 500 && F.r < 5000 ? F : null;
   if (fx && !fxHit) store(cache, ctx, 'fx', fx);
-  return json({ now: Date.now(), q, fx });
+  return { q, fx };
+}
+// GET /api/game/quote?s=005930.KS,SOXL
+export async function gameQuote(url, cache, ctx) {
+  const syms = parseSyms(url.searchParams.get('s'));
+  if (!syms) return json({ error: 'bad symbol' }, 400);
+  const r = await quotesFor(syms, cache, ctx);
+  return json({ now: Date.now(), ...r });
 }
 
 // GET /api/game/us — 미국 종목 목록. 하루 한 번 Nasdaq Trader 파일을 새로 받고, 못 받으면 404로 답해 앱이 미리 넣어 둔 목록을 쓰게 한다

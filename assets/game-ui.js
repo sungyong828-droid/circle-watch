@@ -1,5 +1,6 @@
 // 파이어 생존기 — 화면. 돈 계산은 game-core.js, 시세는 game-feed.js, 그림은 game-scene.js가 맡는다.
 // 바깥에서 온 글자(종목 이름·검색어)는 append/textContent로만 넣는다. innerHTML은 쓰지 않는다(/game의 보안 설정도 막는다).
+import account from './game-account.js';
 import * as C from './game-core.js';
 import { D, T, clock, dayHm, hm, isEn, lang, num, pct, price, qty, setLang, span, won, wonFull } from './game-i18n.js';
 import { badge, clockOf, errors, feed, fxRate, isOpen, now, pull, quotes, resting, sim, tried } from './game-feed.js';
@@ -32,10 +33,14 @@ const tone = (x) => (x > 1e-9 ? 'up' : x < -1e-9 ? 'down' : '');
 const KEY = 'fpg.save.v1';
 let canSave = true;
 const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
-let G = C.restore(read() || 'null'), started = !!G;
+// 아이디로 참가하면 서버가 준 기록(acc.me.state)으로 놀고, 혼자 하던 기록은 그대로 둔다. 아직 테스트 사이트에서만 연다
+const acc = TEST ? account({ e, btn, put, say: (...a) => say(...a), play: (...a) => play(...a), show: () => { if (view === 'rank') { render(true); if (!acc.step) hello(); } else go('rank'); }, celebrate: () => party() }) : null;
+const ranked = () => !!acc?.me && !sim.on;
+const mine = () => (acc?.me ? acc.me.state : C.restore(read() || 'null'));
+let G = mine(), started = !!G;
 G ||= C.newGame();
-function save() { if (!started || sim.on) return; /* 연습 기록은 남기지 않는다 */ try { localStorage.setItem(KEY, JSON.stringify(G)); canSave = true; } catch { if (canSave) { canSave = false; footer(); } } }
-addEventListener('storage', (ev) => { if (ev.key === KEY && ev.newValue && !sim.on) { const s = C.restore(ev.newValue); if (s) { G = s; refresh(); if (view === 'home') render(); } } }); // 다른 탭에서 거래했을 때
+function save() { if (!started || sim.on || acc?.me) return; /* 연습 기록은 남기지 않고, 참가 중인 기록은 서버에 있다 */ try { localStorage.setItem(KEY, JSON.stringify(G)); canSave = true; } catch { if (canSave) { canSave = false; footer(); } } }
+addEventListener('storage', (ev) => { if (ev.key === KEY && ev.newValue && !sim.on && !acc?.me) { const s = C.restore(ev.newValue); if (s) { G = s; refresh(); if (view === 'home') render(); } } }); // 다른 탭에서 거래했을 때
 
 // ---------------------------------------------------------------- 지금 상태
 let view = started ? 'home' : 'title', sym = null, side = 'buy', amount = 0, share = 50, step = 0, busy = false;
@@ -140,6 +145,7 @@ function onPrices() { const s = C.remember(G, quotes, fxRate()); if (s !== G) { 
 // ---------------------------------------------------------------- 화면 전환
 function go(v, o = {}) {
   people?.leave();
+  if (v !== 'rank') acc?.leave();
   view = v;
   if ('sym' in o) sym = o.sym;
   $('stage').classList.toggle('compact', v === 'trade' || v === 'stock');
@@ -154,8 +160,9 @@ function render(anim) {
   R = {};
   const P = $('panel');
   P.className = 'panel' + (anim ? ' in' : '') + (view === 'title' ? ' title' : '');
-  ({ title: vTitle, intro: vIntro, home: vHome, trade: vTrade, stock: vStock, cal: () => (people ? people.draw('cal', P) : vSoon('cal')), rank: () => (people ? people.draw('rank', P) : vSoon('rank')) })[view](P);
-  if (people && view === 'home') P.firstElementChild.after(people.home() || '');
+  ({ title: vTitle, intro: vIntro, home: vHome, trade: vTrade, stock: vStock, cal: () => (people ? people.draw('cal', P) : vSoon('cal')), rank: () => { if (acc?.step && acc.draw(P)) people?.leave(); else if (people) people.draw('rank', P); else vSoon('rank'); } })[view](P);
+  if (view === 'home' && acc?.me && !sim.on) P.firstElementChild.after(e('button', { type: 'button', class: 'card mine', onclick: () => { acc.open('mine'); go('rank'); } }, e('span', {}, e('small', {}, acc.label()), e('b', {}, acc.tag())), e('span', { 'aria-hidden': 'true' }, '›')));
+  if (people && !acc?.me && view === 'home') P.firstElementChild.after(people.home() || '');
   if (practice && (view === 'home' || view === 'trade' || view === 'stock')) P.prepend(practice());
   menu(); footer();
 }
@@ -173,7 +180,7 @@ function menu() {
   put(M, ['home', 'trade', 'cal', 'rank'].map((k) => e('button', { type: 'button', 'aria-current': cur === k && !lock ? 'page' : null, onclick: () => { if (lock) begin(); go(k); hello(); } }, icon(k), T('menu.' + k))));
 }
 function footer() {
-  put($('foot'), e('b', {}, T('foot')), e('span', {}, T(canSave ? 'saved' : 'saveFail')),
+  put($('foot'), e('b', {}, T('foot')), e('span', {}, ranked() ? acc.foot() : T(canSave ? 'saved' : 'saveFail')),
     e('div', { class: 'links' }, e('a', { href: '/' + (isEn() ? '?lang=en' : '') }, T('home')), e('button', { type: 'button', onclick: () => { setLang(isEn() ? 'ko' : 'en'); const u = new URL(location.href); u.searchParams.delete('lang'); history.replaceState(null, '', u); words(); setScene(); refresh(); render(); hello(); } }, T('lang'))),
     TEST && e('span', {}, '🧪 ' + T('test')));
 }
@@ -207,6 +214,7 @@ function hello() {
   else if (view === 'home') say('me', D().lines[level]);
   else if (view === 'trade') say('me', T('askWhat'));
   else if (view === 'stock') { talk.last = null; talk(); }
+  else if (view === 'rank' && acc?.step) return;
   else if (people) people.hello();
   else say('guide', T(view === 'cal' ? 'calSay' : 'rankSay'));
 }
@@ -228,7 +236,7 @@ function vHome(P) {
     G.log.length > 0 && e('details', { class: 'card' }, e('summary', {}, T('log')), e('div', {}, G.log.slice(0, 10).map((r) => e('div', { class: 'logrow' },
       e('span', {}, r.k === 'pay' ? T('logPay') : (r.s ? showName(r.s) : r.n) + ' ' + T(r.k === 'buy' ? 'logBuy' : 'logSell'), e('small', {}, dayHm(r.t) + (r.k === 'pay' ? '' : ` · ${qty(r.q)} · ${price(r.p, C.isKr(r.s) ? 'KRW' : 'USD')}`))),
       e('span', {}, (r.k === 'buy' ? '−' : '+') + won(r.a), r.g != null && e('small', { class: tone(r.g) }, T(r.g >= 0 ? 'gain' : 'loss', { w: won(Math.abs(r.g)) }))))))),
-    e('details', { class: 'card', open: view === 'home' && toolsOpen, ontoggle: (ev) => { toolsOpen = ev.target.open; } }, e('summary', {}, T('tools')), e('p', { class: 'note' }, T('toolsNote')), btn(T('salary'), payday), btn(T('reset'), askReset)));
+    !ranked() && e('details', { class: 'card', open: view === 'home' && toolsOpen, ontoggle: (ev) => { toolsOpen = ev.target.open; } }, e('summary', {}, T('tools')), e('p', { class: 'note' }, T('toolsNote')), btn(T('salary'), payday), btn(T('reset'), askReset)));
   R.update = () => {
     text(cash, wonFull(G.cash));
     for (const s of L) {
@@ -383,16 +391,20 @@ function reason(box, s, w) {
   box.className = 'stop' + (w === 'closed' || w === 'min' || w === 'none' || w === 'broke' ? ' calm' : '');
   const key = kids.map((k) => k.textContent ?? k).join('|'); if (box.dataset.k !== key || !box.firstChild) { box.dataset.k = key; put(box, kids); }
 }
+/** 서버 체결의 답에 함께 온 가격·환율을 화면에도 쓴다(다시 받지 않게) */
+function take(r, s) { if (r.q && Number.isFinite(r.q.p)) { quotes[s] = r.q; delete errors[s]; tried[s] = Date.now(); } if (r.fx && Number.isFinite(r.fx.r)) feed.fx = r.fx; if (r.me && acc.me) G = acc.me.state; }
 async function order() {
   if (busy) return;
   busy = true; R.update();
-  const s = sym, sd = side, amt = amount, rt = ratio();
-  await pull([s]);
+  const s = sym, sd = side, amt = amount, rt = ratio(), on = ranked();
+  // 참가 중이면 서버가 새 가격을 확인해 체결하고, 혼자 할 때는 새 가격을 받아 이 기기에서 계산한다
+  const R0 = on ? await acc.order(sd === 'buy' ? { side: sd, sym: s, amount: Math.min(amt, G.cash) } : { side: sd, sym: s, ratio: rt }) : (await pull([s]), null);
   busy = false;
+  if (on) { take(R0, s); if (R0.why === 'auth') return; if (R0.ok && (view !== 'stock' || sym !== s)) { if (view === 'home') render(); refresh(); return; } }
   if (view !== 'stock' || sym !== s) return;
-  if (errors[s]) { R.update(); say('guide', T('block.' + errors[s])); return; }
+  if (!on && errors[s]) { R.update(); say('guide', T('block.' + errors[s])); return; }
   const c = clockOf(s), a = { sym: s, quote: quotes[s], fx: feed.fx, clock: c };
-  const r = sd === 'buy' ? C.buy(G, { ...a, name: isEn() ? nameOf(s) : koNames.get(s) || nameOf(s), amount: Math.min(amt, G.cash) }) : C.sell(G, { ...a, ratio: rt });
+  const r = on ? { ...R0, ...R0.r, state: acc.me.state } : sd === 'buy' ? C.buy(G, { ...a, name: isEn() ? nameOf(s) : koNames.get(s) || nameOf(s), amount: Math.min(amt, G.cash) }) : C.sell(G, { ...a, ratio: rt });
   if (!r.ok) { onPrices(); say('guide', T('block.' + r.why, { m: T(marketOf(s) === 'KR' ? 'kr' : 'us') })); mood('worry', 1800); return; }
   G = r.state; save();
   sweat(false); share = sd === 'buy' ? 50 : 100; amount = Math.floor((base() * share) / 100);
@@ -462,12 +474,23 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { vi
 addEventListener('online', () => { for (const s in errors) if (errors[s] === 'fail') delete tried[s]; beat(); });
 addEventListener('offline', () => say('guide', T('offline')));
 
+// ---------------------------------------------------------------- 아이디로 참가한 기록 ↔ 혼자 하던 기록 바꾸기
+const party = () => { mood('happy', 3200, true); if (!calm.matches) { const c = confetti(60); $('fx').append(c); setTimeout(() => c.remove(), 3400); } };
+/** quiet: 같은 사람의 최신 기록으로만 바꾼다(보던 화면은 그대로) */
+function play(state, quiet) {
+  if (sim.on) return; // 연습이 끝나면 mine()에서 다시 읽는다
+  G = state || mine() || C.newGame(); started = true;
+  if (quiet) { refresh(); if (view === 'home') render(); else R.update?.(); return; }
+  level = C.level(C.total(G, quotes, fxRate())); shownTotal = null; side = 'buy'; share = 50; amount = Math.floor(G.cash / 2);
+  setScene({}, 'fade'); refresh(); if (view === 'rank') render(); else go('home');
+}
+
 // ---------------------------------------------------------------- 테스트 사이트에만 있는 '장 열린 척' 연습(실제 사이트에는 파일이 없고 부르지도 않는다)
 if (TEST) import('./game-lab-practice.js').then((m) => {
   practice = m.default({ sim, quotes, isEn, e, btn, onPrices, targets: () => (view === 'stock' ? [sym] : Object.keys(G.pos)),
     change: (on) => {
       for (const s of Object.keys(quotes)) { delete quotes[s]; delete tried[s]; }
-      if (!on) { const old = C.restore(read() || 'null'); G = old || C.newGame(); started = true; } // 저장해 둔 원래 기록으로 돌아간다
+      if (!on) { G = mine() || C.newGame(); started = true; } // 저장해 둔 원래 기록으로 돌아간다
       level = C.level(C.total(G)); shownTotal = null; side = 'buy'; share = 50; amount = Math.floor(G.cash / 2);
       setScene({}, 'fade'); refresh(); go(view); hello(); if (view === 'stock') spark(sym);
     } });
@@ -477,7 +500,7 @@ if (TEST) import('./game-lab-practice.js').then((m) => {
 // 여러 사람이 들어온 달력·랭킹·아이디 등록 미리 보기(lab/game-lab-people.js) — 이것도 테스트 사이트에만 있다
 if (TEST) import('./game-lab-people.js').then((m) => {
   people = m.default({ e, btn, put, say, setScene, go: (v) => { go(v); hello(); }, me: () => ({ r: C.returnRate(G, quotes, fxRate()), t: C.total(G, quotes, fxRate()) }),
-    celebrate: () => { mood('happy', 3200, true); if (!calm.matches) { const c = confetti(60); $('fx').append(c); setTimeout(() => c.remove(), 3400); } } });
+    open: (s) => { acc.open(s); go('rank'); }, nick: () => acc.me?.nick || null, league: () => acc.me?.league || 0 });
   if (view === 'home' || view === 'cal' || view === 'rank') { render(); if (view !== 'home') hello(); }
 }, () => {});
 
@@ -487,3 +510,4 @@ for (const x of C.CONFIG.levels.slice(1, -1)) { const u = e('u'); u.style.left =
 $('g-track').append(draw(h('svg', { viewBox: '0 0 27 30', 'aria-hidden': 'true' }, pa('M13.5 1Q16 8 21 12Q26 17 23.5 23Q20.5 29 13.5 29Q6.5 29 3.5 23Q1 16 7 11Q8 14 10 14.500Q9 7 13.5 1z', '#ff6b35'), pa('M13.5 14Q15 18 18 20.500Q20 25 17 27Q13.5 29.5 10 27Q7 24 9.5 20.500Q12 18 13.5 14z', '#ffd34d'))));
 setScene(); refresh(); go(view); hello();
 if (!calm.matches && view === 'title') mood('tired', 0);
+acc?.sync();

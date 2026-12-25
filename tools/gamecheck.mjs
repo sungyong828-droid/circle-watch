@@ -1,6 +1,7 @@
 // 게임(/game) 화면 자동 점검: 처음 화면 → 이야기 → 검색 → 사기 → 칭호 상승 → 팔기까지 직접 눌러 보며 문제를 찾는다.
 //   python build.py → node tools/devserver.mjs → node tools/gamecheck.mjs http://localhost:8788 [--shots 폴더]
 // 시세는 점검용 가짜 값으로 바꿔치기한다(장이 닫힌 시간에도 거래를 시험하고, 시세 제공처에 부담을 주지 않으려고).
+//   --real: 아이디·주문을 가짜 응답 대신 그 사이트의 서버로 보낸다. 아이디가 진짜로 만들어지므로 내 컴퓨터의 확인용 서버에서만 쓴다.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,6 +10,8 @@ import path from 'node:path';
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
 const BASE = (args[0] && !args[0].startsWith('--') ? args[0] : 'https://test.my-fire-portfolio.pages.dev').replace(/\/$/, '');
 const WIDTHS = opt('widths', '360,390,1280').split(',').map(Number), LANGS = opt('langs', 'ko,en').split(','), SHOTS = opt('shots', ''), SCALE = +opt('scale', '1');
+const REAL = args.includes('--real'), PARTS = opt('parts', 'story,trade,keep,level,rest,account').split(',');
+if (REAL && !/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(BASE + '/')) { console.error('--real 은 내 컴퓨터의 확인용 서버에서만 쓸 수 있어요.'); process.exit(2); }
 const CHROME = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find((p) => p && existsSync(p));
 if (!CHROME) { console.error('크롬을 찾지 못했어요. CHROME_PATH 를 정해 주세요.'); process.exit(2); }
 const WRAP = readFileSync(new URL('./wrapcheck.js', import.meta.url), 'utf8').trim().replace(/;$/, '');
@@ -28,6 +31,18 @@ const MOCK = `(() => {
       for (const s of decodeURIComponent(url.split('s=')[1]).split(',')) { const p = m.px[s] ?? 10; q[s] = { p, prev: p * 0.985, cur: /K[SQ]$/.test(s) ? 'KRW' : 'USD', t: now - 1500, open: m.open, rt: true, halt: false, ex: 'NMS', name: s, got: now - 300, ...(m.ext ? { ext: { p: p * 1.01, k: 'post' } } : {}) }; }
       return Promise.resolve(new Response(JSON.stringify({ now, q, fx: { r: 1450, t: now - 1000, got: now } }), { status: 200, headers: m.load ? { 'x-game-load': '1' } : {} }));
     }
+    const act = ${REAL} ? null : ['me', 'join', 'login', 'logout', 'code', 'order'].find((a) => url === '/api/game/' + a);
+    if (act) return (async () => {
+      const C = await import('/assets/game-core.js'), b = o?.body ? JSON.parse(o.body) : {}, now = m.at + (Date.now() - t0), out = (x) => new Response(JSON.stringify(x)), K = '__acc', A = JSON.parse(sessionStorage.getItem(K) || 'null'), keep = (x) => sessionStorage.setItem(K, JSON.stringify(x)), pub = (x) => ({ nick: x.nick, league: 0, state: x.state });
+      await new Promise((r) => setTimeout(r, 250));
+      if (act === 'join') { if (b.nick === 'taken') return out({ ok: false, why: 'taken' }); const x = { nick: b.nick, in: true, code: 'FIRE-7K2M-91QX-4DWT'.replace('1', '3'), state: C.newGame(C.CONFIG, now) }; keep(x); return out({ ok: true, code: x.code, me: pub(x) }); }
+      if (act === 'login') { if (!A || b.code.toUpperCase() !== A.code) return out({ ok: false, why: 'nocode' }); keep({ ...A, in: true }); return out({ ok: true, me: pub(A) }); }
+      if (!A?.in) return out({ ok: false, why: 'auth' });
+      if (act === 'logout') { keep({ ...A, in: false }); return out({ ok: true }); }
+      if (act === 'code') { keep({ ...A, code: 'FIRE-WWWW-MMMM-QQQQ' }); return out({ ok: true, code: 'FIRE-WWWW-MMMM-QQQQ' }); }
+      if (act === 'order') { m.orders = (m.orders || 0) + 1; const p = m.px[b.sym] ?? 10, q = { p, prev: p * 0.985, cur: 'USD', t: now - 1500, got: now, open: m.open, rt: true, name: b.sym }, fx = { r: 1450, t: now - 1000, got: now }, x = C[b.side](A.state, { ...b, name: b.sym, quote: q, fx, clock: { now, open: m.open } }); if (!x.ok) return out({ ok: false, why: x.why, q, fx, me: pub(A) }); keep({ ...A, state: x.state }); return out({ ok: true, r: { side: b.side, amount: b.amount, qty: x.qty, gross: x.gross, gain: x.gain, price: x.price }, q, fx, me: pub({ ...A, state: x.state }) }); }
+      return out({ ok: true, me: pub(A) });
+    })();
     if (url.startsWith('/api/chart')) { const L = []; for (let i = 0; i < 60; i++) L.push([Date.parse('2026-12-28T14:35:00Z') + i * 60e3 * 5, 245 + Math.sin(i / 6) * 3 + i / 12]); return Promise.resolve(new Response(JSON.stringify({ points: L }))); }
     return real(u, o);
   };
@@ -118,6 +133,21 @@ async function run(width, lang, part) {
     await ev(`__m.rest = true`); await until(`/쉬어요|taking a break/.test(document.querySelector('.stop:not(#practice)')?.textContent || '')`, '쉬는 날 안내', 130); await ok(`document.querySelector('.card > .btn.go').disabled`, '쉬는 날에는 못 사게'); await sleep(500); await look('17-rest');
     const c1 = await ev('__m.calls'); await sleep(11500); if ((await ev('__m.calls')) !== c1) report('동작이 다름', '쉬는 날인데 서버를 계속 부름', where);
     }
+    // 아이디로 참가 → 코드 확인 → 서버 체결 → 새로 고쳐도 그대로 → 나가기 → 되찾기. 혼자 하던 기록은 바뀌지 않아야 한다
+    if (part === 'account') {
+    const solo = SAVE(77e6), press = (t) => ev(`(() => { const b = [...document.querySelectorAll('#panel button')].filter((x) => !x.closest('#practice')).find((x) => ${t}.test(x.textContent)); if (!b) throw new Error('없는 단추: ' + ${JSON.stringify(t)}); b.click(); })()`);
+    const put = (v) => ev(`(() => { const i = document.getElementById('acc-in'); i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event('input')); })()`), nick = REAL ? (lang === 'en' ? 'T' : '점검') + Math.random().toString(36).slice(2, 9) : lang === 'en' ? 'QuitDreamr' : '퇴사꿈나무열글자야';
+    await go(solo); await until(`document.querySelector('.pv-home')`, '참가 안내'); await ev(`document.querySelector('.pv-home').click()`); await until(`document.getElementById('acc-in')`, '아이디 칸');
+    await put('<b>x'); await ok(`document.querySelector('.acc-msg').textContent && document.querySelector('.acc .btn.go').disabled`, '이상한 글자는 참가 못 함'); if (!REAL) { await put('taken'); await press('/참가하기|Join/'); await until(`document.querySelector('.acc-msg').textContent`, '겹치는 아이디 안내'); } await look('30-join');
+    await put(nick); await press('/참가하기|Join/'); await until(`document.querySelector('.acc-code')`, '되찾기 코드'); const code = await ev(`document.querySelector('.acc-code b').textContent`); if (!/^FIRE(-\w{4}){3}$/.test(code)) report('동작이 다름', '되찾기 코드 모양', where); await look('31-code');
+    await press('/적어 뒀어요|wrote it down/'); await ok(`document.querySelector('.acc-code')`, '한 번 더 물어봐야 함'); await press('/적어 뒀어요|wrote it down/'); await until(`document.querySelector('.pv-me')`, '내 순위'); await sleep(900); await look('32-rank');
+    await ev(`document.querySelectorAll('#menu button')[1].click()`); await until(`document.querySelector('.item')`, '예시 종목'); await ev(`[...document.querySelectorAll('.item')].find((x) => /AAPL/.test(x.textContent)).click()`); await until(`document.querySelector('.badge.live')`, '실시간 표시');
+    await click('.card > .btn.go'); await until(`document.querySelector('.own') && !document.querySelector('.own').hidden`, '서버에서 사기'); await ok(`JSON.parse(localStorage.getItem('fpg.rank.v1')).state.cash === 5e7`, '서버 기록 현금 5천만원'); await ok(`JSON.parse(localStorage.getItem('fpg.save.v1')).cash === 77e6`, '혼자 하던 기록은 그대로'); await sleep(600); await look('33-bought');
+    await send('Page.navigate', { url: `${BASE}/game?lang=${lang}` }, s); await sleep(600); await until(`document.querySelector('.mine') && /AAPL|애플|Apple/.test(document.getElementById('panel').textContent)`, '새로 고쳐도 내 기록'); await ok(`!/월급 500|Get a ₩5/.test(document.getElementById('panel').textContent)`, '참가 중에는 월급 단추가 없어야 함'); await sleep(700); await look('34-home');
+    await click('.mine'); await until(`document.querySelector('.acc')`, '내 아이디'); await look('35-mine'); await press('/나가기|Sign out/'); await sleep(200); await look('36-out'); await press('/^나가기$|^Sign out$/'); await until(`document.querySelector('.pv-top') && !localStorage.getItem('fpg.rank.v1')`, '나가기'); await ok(`/7,700|77M|77\.0M/.test(document.getElementById('g-total').textContent) || /7,700|77/.test(document.getElementById('stat').textContent)`, '혼자 하던 기록으로 돌아오기');
+    await press('/이미 아이디|already have/'); await until(`document.getElementById('acc-in')`, '코드 칸'); await put('FIRE-2222-3333-4444'); await press('/이어서|Continue/'); await until(`document.querySelector('.acc-msg').textContent`, '틀린 코드 안내'); await look('37-back');
+    await put(code.toLowerCase()); await press('/이어서|Continue/'); await until(`document.querySelector('.pv-me')`, '되찾기'); await ok(`JSON.parse(localStorage.getItem('fpg.rank.v1')).state.cash === 5e7`, '되찾은 기록');
+    }
     // 보유·기록·도구
     if (part === 'keep') {
     const L = Date.parse('2026-12-28T15:00:00Z');
@@ -132,7 +162,7 @@ async function run(width, lang, part) {
   onEvent.delete(s); await send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
 }
 const t0 = Date.now();
-await Promise.all(WIDTHS.flatMap((w) => LANGS.flatMap((l) => ['story', 'trade', 'keep', 'level', 'rest'].map((p) => run(w, l, p)))).concat(run(390, 'ko', 'pause')));
+await Promise.all(WIDTHS.flatMap((w) => LANGS.flatMap((l) => PARTS.map((p) => run(w, l, p)))).concat(PARTS.includes('story') ? run(390, 'ko', 'pause') : []));
 console.log(`\n게임 ${BASE}/game · 화면 ${views}개 점검(${Math.round((Date.now() - t0) / 1000)}초) · 문제 ${problems.size}가지`);
 for (const [k, w] of [...problems].sort()) console.log(`- ${k}\n    ${[...w].slice(0, 4).join(', ')}${w.size > 4 ? ` 외 ${w.size - 4}곳` : ''}`);
 ws.close(); chrome.kill(); await sleep(400);

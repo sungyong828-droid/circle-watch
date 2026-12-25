@@ -3,7 +3,8 @@
 import { budget, nextReset } from '../../../worker/game-budget.js';
 import { PROD_HOST } from '../../../worker/site-headers.js';
 
-const PER_MIN = { quote: 90, us: 10, why: 40 };
+const PER_MIN = { quote: 90, us: 10, why: 40, me: 30, order: 40, join: 8, login: 8, logout: 10, code: 6 };
+const WRITES = new Set(['order', 'join', 'login', 'logout', 'code']); // POST로만 받는 것
 
 // 세는 법: 숫자 하나를 여럿이 읽고 고쳐 쓰면 한꺼번에 몰릴 때 서로 덮어써서 덜 세게 된다(실제로 1분에 130번이 다 통과했다).
 // 그래서 실행 공간마다 자기 칸(4칸 중 하나)에 메모리로 정확히 세어 적고, 다른 칸의 수를 더한다. 같은 데이터센터 안에서만 합쳐지는 간이 제한이다.
@@ -27,9 +28,10 @@ const use = budget();
 const COUNTED = new Set([PROD_HOST, 'localhost']);
 
 export async function onRequest({ request, env, next, waitUntil }) {
-  if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD' } });
   const url = new URL(request.url), name = url.pathname.split('/')[3] || '', max = Object.hasOwn(PER_MIN, name) ? PER_MIN[name] : 0;
-  if (!max) return new Response('not found', { status: 404 });
+  if (!max || url.pathname.split('/').length > 4) return new Response('not found', { status: 404 });
+  const allow = WRITES.has(name) ? ['POST'] : ['GET', 'HEAD'];
+  if (!allow.includes(request.method)) return new Response('Method Not Allowed', { status: 405, headers: { allow: allow.join(', ') } });
   const n = await count(name, request.headers.get('cf-connecting-ip') || 'unknown', waitUntil).catch(() => 0);
   if (n > max) return new Response(JSON.stringify({ error: 'slow down' }), { status: 429, headers: { 'content-type': 'application/json; charset=utf-8', 'retry-after': '30' } });
   // 게임 몫의 80%를 쓰면 화면이 천천히 받게 알리고, 다 쓰면 게임만 쉰다(대시보드는 그대로)

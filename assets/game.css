@@ -314,3 +314,12 @@ input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border-radius
 @keyframes popup { 0% { transform: translate(-50%, 24px) scale(.6); opacity: 0; } 18% { transform: translate(-50%, 0) scale(1); opacity: 1; } 80% { opacity: 1; } 100% { transform: translate(-50%, -26px); opacity: 0; } }
 @keyframes coin { 0% { transform: scale(.4); opacity: 0; } 20% { opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) rotateY(540deg); opacity: 0; } }
 @keyframes ask { from { transform: scale(.86); opacity: 0; } }
+
+/* 아이디 참가 · 되찾기 코드 */
+.acc label { display: block; font-size: 15px; margin-bottom: 5px; }
+.acc input { width: 100%; min-height: 54px; font-size: 20px; background: #fffdf8; border: 2.5px solid var(--ink); border-radius: 16px; padding: 8px 14px; }
+.acc input::placeholder { color: #7a6a92; }
+.acc-msg { font-size: 15px; margin-top: 5px; color: #a3202a; } .acc-msg:empty { display: none; }
+.acc ul { margin: 0; padding: 12px 14px 12px 32px; background: #fff3cf; border-radius: 14px; font-size: 15px; line-height: 1.5; display: grid; gap: 6px; }
+.acc-code { background: var(--ink); color: #fff; border-radius: 16px; padding: 13px 8px; text-align: center; } .acc-code small { display: block; font-size: 14px; color: #e4d9f5; } .acc-code b { font-size: clamp(18px, 5.9vw, 24px); letter-spacing: .03em; color: var(--sun); white-space: nowrap; user-select: all; }
+.mine { border: 0; width: 100%; text-align: left; grid-template-columns: minmax(0, 1fr) auto; align-items: center; } .mine b { display: block; overflow-wrap: anywhere; } .mine small { display: block; font-size: 15px; color: var(--mid); }
