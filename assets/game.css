@@ -15,9 +15,9 @@
 .blink, .lips { transform-origin: center; }
 .sway { transform-origin: 50% 100%; }
 .sway.palm { transform-origin: 40% 60%; }
-.arm { transform-origin: 23px -95px; }
-.cheer .arm { transform: rotate(-100deg); }
-.cheer .arm.hold { transform: rotate(-38deg); }
+.arm { transform-origin: 25px -95px; }
+.cheer .arm { transform: rotate(-112deg); }
+.cheer .arm.hold { transform: translate(5px, -7px) rotate(-16deg); }
 .upper { transform-origin: 0 -46px; }
 .head { transform-origin: 0 -112px; }
 
