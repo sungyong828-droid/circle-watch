@@ -2,13 +2,15 @@
 // 바깥에서 온 글자(종목 이름·검색어)는 append/textContent로만 넣는다. innerHTML은 쓰지 않는다(/game의 보안 설정도 막는다).
 import * as C from './game-core.js';
 import { D, T, clock, dayHm, hm, isEn, lang, num, pct, price, qty, setLang, span, won, wonFull } from './game-i18n.js';
-import { badge, clockOf, errors, feed, fxRate, now, pull, quotes } from './game-feed.js';
+import { badge, clockOf, errors, feed, fxRate, isOpen, now, pull, quotes, sim } from './game-feed.js';
 import { marketOf, session } from './game-market.js';
 import { baseMood, confetti, LOOKS, portrait, scene, setMood } from './game-scene.js';
 import { info, load as loadList, search, why } from './game-search.js';
 import { draw, el, h, pa, rc, st } from './game-svg.js';
 
 const $ = (id) => document.getElementById(id);
+const TEST = location.hostname !== 'my-fire-portfolio.pages.dev';
+let practice = null; // 테스트 사이트의 '장 열린 척' 연습 칸을 그리는 함수
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 function e(tag, p, ...kids) {
   const n = document.createElement(tag);
@@ -30,8 +32,8 @@ let canSave = true;
 const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
 let G = C.restore(read() || 'null'), started = !!G;
 G ||= C.newGame();
-function save() { if (!started) return; try { localStorage.setItem(KEY, JSON.stringify(G)); canSave = true; } catch { if (canSave) { canSave = false; footer(); } } }
-addEventListener('storage', (ev) => { if (ev.key === KEY && ev.newValue) { const s = C.restore(ev.newValue); if (s) { G = s; refresh(); if (view === 'home') render(); } } }); // 다른 탭에서 거래했을 때
+function save() { if (!started || sim.on) return; /* 연습 기록은 남기지 않는다 */ try { localStorage.setItem(KEY, JSON.stringify(G)); canSave = true; } catch { if (canSave) { canSave = false; footer(); } } }
+addEventListener('storage', (ev) => { if (ev.key === KEY && ev.newValue && !sim.on) { const s = C.restore(ev.newValue); if (s) { G = s; refresh(); if (view === 'home') render(); } } }); // 다른 탭에서 거래했을 때
 
 // ---------------------------------------------------------------- 지금 상태
 let view = started ? 'home' : 'title', sym = null, side = 'buy', amount = 0, share = 50, step = 0, busy = false;
@@ -109,7 +111,7 @@ function countTo(v) {
   raf = requestAnimationFrame(f);
 }
 function marketLine() {
-  const t = now(), one = (mk, key) => { const s = session(mk, t); return e('span', {}, e('i', { class: s.open ? 'on' : '' }), `${T(key)} ${T(s.open ? 'open' : 'closed')}`); };
+  const t = now(), one = (mk, key) => { const o = isOpen(mk, t); return e('span', {}, e('i', { class: o ? 'on' : '' }), `${T(key)} ${T(o ? 'open' : 'closed')}`); };
   put($('stat'), e('span', {}, `${T('cash')} ${won(G.cash)}`), one('KR', 'kr'), one('US', 'us'));
 }
 function refresh() {
@@ -150,6 +152,7 @@ function render(anim) {
   const P = $('panel');
   P.className = 'panel' + (anim ? ' in' : '') + (view === 'title' ? ' title' : '');
   ({ title: vTitle, intro: vIntro, home: vHome, trade: vTrade, stock: vStock, cal: () => vSoon('cal'), rank: () => vSoon('rank') })[view](P);
+  if (practice && (view === 'home' || view === 'trade' || view === 'stock')) P.prepend(practice());
   menu(); footer();
 }
 const ICON = {
@@ -166,10 +169,9 @@ function menu() {
   put(M, ['home', 'trade', 'cal', 'rank'].map((k) => e('button', { type: 'button', 'aria-current': cur === k && !lock ? 'page' : null, onclick: () => { if (lock) begin(); go(k); hello(); } }, icon(k), T('menu.' + k))));
 }
 function footer() {
-  const test = location.hostname !== 'my-fire-portfolio.pages.dev';
   put($('foot'), e('b', {}, T('foot')), e('span', {}, T(canSave ? 'saved' : 'saveFail')),
     e('div', { class: 'links' }, e('a', { href: '/' + (isEn() ? '?lang=en' : '') }, T('home')), e('button', { type: 'button', onclick: () => { setLang(isEn() ? 'ko' : 'en'); const u = new URL(location.href); u.searchParams.delete('lang'); history.replaceState(null, '', u); words(); setScene(); refresh(); render(); hello(); } }, T('lang'))),
-    test && e('span', {}, '🧪 ' + T('test')));
+    TEST && e('span', {}, '🧪 ' + T('test')));
 }
 function words() {
   const [a, b] = isEn() ? ['FIRE', ' Survivor'] : ['파이어', ' 생존기']; put($('logo'), e('b', {}, a), b);
@@ -243,7 +245,7 @@ function payday() {
 }
 function askReset() {
   const A = $('ask');
-  put(A, e('h2', {}, T('resetAsk')), e('p', {}, T('resetBody')), e('div', { class: 'two' }, btn(T('cancel'), () => A.close()), btn(T('resetYes'), () => { A.close(); G = C.newGame(); started = true; save(); level = C.level(C.total(G)); shownTotal = null; toolsOpen = false; started = false; try { localStorage.removeItem(KEY); } catch {} setScene({}, 'fade'); refresh(); go('title'); hello(); }, 'go')));
+  put(A, e('h2', {}, T('resetAsk')), e('p', {}, T('resetBody')), e('div', { class: 'two' }, btn(T('cancel'), () => A.close()), btn(T('resetYes'), () => { A.close(); G = C.newGame(); started = true; save(); level = C.level(C.total(G)); shownTotal = null; toolsOpen = false; started = false; if (!sim.on) try { localStorage.removeItem(KEY); } catch {} setScene({}, 'fade'); refresh(); go('title'); hello(); }, 'go')));
   A.showModal();
 }
 
@@ -449,6 +451,18 @@ setInterval(() => { if (document.hidden) return; marketLine(); if (view === 'sto
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { due.main = 0; due.hold = 0; beat(); } });
 addEventListener('online', () => { due.main = due.hold = 0; beat(); });
 addEventListener('offline', () => say('guide', T('offline')));
+
+// ---------------------------------------------------------------- 테스트 사이트에만 있는 '장 열린 척' 연습(실제 사이트에는 파일이 없고 부르지도 않는다)
+if (TEST) import('./game-lab-practice.js').then((m) => {
+  practice = m.default({ sim, quotes, isEn, e, btn, onPrices, targets: () => (view === 'stock' ? [sym] : Object.keys(G.pos)),
+    change: (on) => {
+      for (const s of Object.keys(quotes)) delete quotes[s];
+      if (!on) { const old = C.restore(read() || 'null'); G = old || C.newGame(); started = true; } // 저장해 둔 원래 기록으로 돌아간다
+      level = C.level(C.total(G)); shownTotal = null; side = 'buy'; share = 50; amount = Math.floor(G.cash / 2);
+      setScene({}, 'fade'); refresh(); due.hold = 0; go(view); hello(); if (view === 'stock') spark(sym);
+    } });
+  if (view !== 'title' && view !== 'intro' && !$('practice')) $('panel').prepend(practice());
+}, () => {});
 
 // ---------------------------------------------------------------- 시작
 words();

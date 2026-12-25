@@ -236,6 +236,7 @@ input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border-radius
 .mini p::before { content: ""; position: absolute; left: -15px; top: 50%; margin-top: -7px; border: 7px solid transparent; border-right: 10px solid #f4eefa; }
 .quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .quick .btn { padding: 4px; }
+#practice .quick { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); margin-top: 9px; }
 .est { display: grid; gap: 4px; font-size: 16px; }
 .est div { display: flex; justify-content: space-between; gap: 10px; }
 .stop { background: #ffeceb; color: #8f1a22; border-radius: 14px; padding: 11px 14px; font-size: 16px; line-height: 1.5; text-wrap: pretty; }

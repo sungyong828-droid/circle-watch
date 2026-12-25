@@ -4,6 +4,9 @@ import { session, marketOf } from './game-market.js';
 export const quotes = {}; // { AAPL: { p, prev, cur, t, open, rt, got, ext, … } }  got = 서버가 받은 시각
 export const errors = {}; // { AAPL: 'unknown' | 'otc' | … }
 export const feed = { fx: null, skew: 0, fail: 0, rest: 0 };
+/** 테스트 사이트의 '장 열린 척' 연습(lab/game-lab-practice.js)이 켜는 자리. 실제 사이트에는 켜는 파일이 없어 늘 꺼져 있다 */
+export const sim = { on: false, quote: null };
+export const isOpen = (mk, t) => sim.on || session(mk, t).open;
 const MAX = 12;
 /** 서버 시계로 본 지금(휴대폰 시계가 틀려도 '몇 분 지난 가격'을 바르게 세려고) */
 export const now = () => Date.now() + feed.skew;
@@ -23,10 +26,10 @@ export async function pull(syms) {
       if (!r.ok) throw new Error(String(r.status));
       const j = await r.json();
       if (Number.isFinite(j.now)) feed.skew = j.now - Date.now();
-      if (j.fx && Number.isFinite(j.fx.r) && j.fx.r > 0) feed.fx = j.fx;
+      if (j.fx && Number.isFinite(j.fx.r) && j.fx.r > 0) feed.fx = sim.on ? { ...j.fx, t: now() } : j.fx;
       for (const s of part) {
         const q = j.q?.[s];
-        if (okQuote(q)) { quotes[s] = q; delete errors[s]; any = true; } else errors[s] = typeof q?.err === 'string' ? q.err : 'fail';
+        if (okQuote(q)) { quotes[s] = sim.on ? sim.quote(s, q, now()) : q; delete errors[s]; any = true; } else errors[s] = typeof q?.err === 'string' ? q.err : 'fail';
       }
       feed.fail = 0;
     } catch { feed.fail++; for (const s of part) if (!quotes[s]) errors[s] = 'fail'; }
@@ -34,11 +37,11 @@ export async function pull(syms) {
   return any;
 }
 export const fxRate = () => feed.fx?.r ?? null;
-export const clockOf = (sym) => { const t = now(); return { now: t, open: session(marketOf(sym), t).open }; };
+export const clockOf = (sym) => { const t = now(); return { now: t, open: isOpen(marketOf(sym), t) }; };
 /** 화면에 붙일 표시: live(실시간) · late(지연) · shut(장 마감) */
 export function badge(sym) {
   const q = quotes[sym], t = now();
   if (!q) return 'late';
-  if (!session(marketOf(sym), t).open) return 'shut';
+  if (!isOpen(marketOf(sym), t)) return 'shut';
   return q.open && q.rt && t - q.got < 20e3 && t - q.t < 60e3 ? 'live' : 'late';
 }

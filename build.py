@@ -34,7 +34,7 @@ assert _keys and sorted(re.findall(r"'([^']+)'", _keys.group(1))) == _biz, ('BIZ
 LAB = os.environ.get('FP_LAB') == '1'
 if LAB:
     shutil.copy(os.path.join(ROOT, 'lab', 'game-lab.html'), os.path.join(DIST, 'game-lab.html'))
-    for f in ['game-lab.js', 'game-lab.css']:
+    for f in ['game-lab.js', 'game-lab.css', 'game-lab-practice.js']:
         shutil.copy(os.path.join(ROOT, 'lab', f), os.path.join(DIST, 'assets', f))
 
 app = os.path.join(DIST, 'assets', 'app.js')
