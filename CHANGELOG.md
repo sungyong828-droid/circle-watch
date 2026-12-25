@@ -17,6 +17,7 @@
 - 파이어 생존기 달력: 랭킹에 참가하면 매달 25일 월급이 들어오고 1일에 월세를 내요. 한 달에 한 번 깜짝 경조사도 생겨요. 안 내면 평판이 떨어지거나 빨간딱지가 붙고, 세 장이 모이면 파산하고, 같은 아이디로 재도전 리그에서 다시 시작해요. 다른 사람들이 무엇을 골랐는지도 볼 수 있어요 <!-- EN FIRE Survivor calendar: once you join the ranking, your paycheck arrives on the 25th and rent is due on the 1st, plus one surprise life event a month. Skip a payment and you lose reputation or get a red tag; three red tags means bankruptcy, and you can start over with the same ID in the comeback league. You can also see what everyone else chose. -->
 - 게임 아이디와 기록은 '내 아이디 관리'에서 직접 지울 수 있고, 개인정보 처리방침과 이용 안내에 게임 내용을 추가했어요 <!-- EN You can delete your game ID and data yourself under Manage my ID, and the privacy policy and terms now cover the game. -->
 - 관리자 화면에서 불편한 게임 아이디를 순위표에서 가릴 수 있게 추가 <!-- internal -->
+- 게임 악용 막기: 돌려 쓴 욕설 거르기, 순위표에서 신고(세 사람이면 자동으로 이름 가림), 같은 인터넷·브라우저의 정식 랭킹 참가 한 주 세 번, 몰릴 때 새 참가부터 멈춤, 관리자 화면에 오늘 사용량 <!-- internal -->
 - 홈의 '퇴사까지'가 바로 보여요. 마지막 시세로 먼저 계산해 보여 주고, 새 시세가 오면 바꿔요 <!-- EN Road to FIRE now shows right away on the home screen, using the last prices first and updating when new ones arrive. -->
 - 종목을 6개 넘게 추가하면 일부 시세가 비어 '퇴사까지'가 계산되지 않던 문제 수정(서버가 한 번에 물어볼 수 있는 수를 넘김) <!-- internal -->
 - 아래 '지금 종목'에 CRCA를 골라도 CRCL로 나오던 표시 수정 <!-- internal -->

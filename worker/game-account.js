@@ -6,17 +6,20 @@ import * as C from '../assets/game-core.js';
 import { COST, clockOf, due, fixed, kstDay, lifeOf, newLife, parse, pay, refuse, sellQty, settle, until } from '../assets/game-life.js';
 import { marketOf, session } from '../assets/game-market.js';
 import { countOne, nextAt, specials, tally } from './game-life.js';
-import { roll } from './game-rank.js';
+import { roll, veil } from './game-rank.js';
+import { netOf, rude, weekOf } from './game-guard.js';
 
 export const MAX_POS = 30; // 한 사람이 가질 수 있는 종목 수(저장 크기와 가격 요청 수를 묶어 둔다)
 export const JOIN_PER_IP = 20; // 같은 인터넷에서 하루에 새로 만들 수 있는 아이디 수(회사·통신사 공용 주소를 생각해 넉넉히)
 export const JOIN_PER_DAY = 3000; // 사이트 전체에서 하루에 새로 만들 수 있는 아이디 수(저장소 무료 한도 보호)
+export const JOIN_PER_MIN = 40; // 사이트 전체에서 1분에 새로 만들 수 있는 아이디 수(여러 곳에서 한꺼번에 몰려올 때)
+export const FIRST_PER_WEEK = 3; // 같은 인터넷·같은 종류의 브라우저에서 한 주에 정식 랭킹으로 시작할 수 있는 아이디 수. 넘으면 재도전 리그에서 시작한다
+export const REPORTS_TO_HIDE = 3, REPORTS_PER_DAY = 10; // 서로 다른 인터넷의 세 사람이 신고하면 이름을 가린다
 export const ORDERS_PER_DAY = 300; // 한 사람이 하루에 체결할 수 있는 횟수(자동 프로그램이 저장소 쓰기 한도를 다 쓰지 못하게)
 const DEVICES = 5, DONE = 12;
 const NICK = /^[가-힣a-zA-Z0-9]{2,10}$/, OID = /^[a-z0-9]{16,40}$/, TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const STAFF = /^(admin|administrator|operator|official|fireportfolio|운영자|운영진|관리자|공식|파이어포트폴리오)\d*$/; // 운영자로 보이는 아이디
-// 모두에게 보이는 이름이라 뻔한 욕설과 전화번호처럼 보이는 숫자는 처음부터 막는다. 돌려 쓴 말까지 다 막을 수는 없어서 나머지는 관리자 화면에서 가린다
-const RUDE = /씨발|(?<!출)시발(?!점|역|자)|씨팔|병신|개새끼|좆|창녀|느금|엠창|섹스|fuck|bitch|cunt|nigg|faggot|porn/i, PHONE = /\d{7}/;
+const PHONE = /\d{7}/; // 전화번호처럼 보이는 숫자
 
 export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, nick TEXT NOT NULL, nkey TEXT NOT NULL UNIQUE, code TEXT NOT NULL UNIQUE, league INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 1, base REAL NOT NULL DEFAULT 1000, state TEXT NOT NULL, done TEXT NOT NULL DEFAULT '[]', ver INTEGER NOT NULL DEFAULT 1, born INTEGER NOT NULL, seen TEXT NOT NULL)`,
@@ -25,6 +28,8 @@ export const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS joins (day TEXT NOT NULL, iph TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (day, iph))',
   'CREATE TABLE IF NOT EXISTS boards (k TEXT PRIMARY KEY, at INTEGER NOT NULL, data TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS evs (d TEXT NOT NULL, k TEXT NOT NULL, o INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (d, k, o))',
+  'CREATE TABLE IF NOT EXISTS reports (pid TEXT NOT NULL, nick TEXT NOT NULL, iph TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (pid, nick))',
+  'CREATE INDEX IF NOT EXISTS reports_nick ON reports (nick)',
   'CREATE TABLE IF NOT EXISTS salts (day TEXT PRIMARY KEY, salt TEXT NOT NULL)',
 ];
 const noTable = (e) => /no such table/i.test(String(e?.message || e));
@@ -60,7 +65,7 @@ async function codeHash(c) {
 export function nickProblem(v) {
   if (typeof v !== 'string' || !/^[가-힣a-zA-Z0-9]*$/.test(v)) return 'chars';
   if (!NICK.test(v)) return 'short';
-  if (RUDE.test(v)) return 'rude';
+  if (rude(v)) return 'rude';
   if (PHONE.test(v)) return 'phone';
   return STAFF.test(v.toLowerCase()) ? 'staff' : null;
 }
@@ -68,11 +73,11 @@ const dayOf = kstDay;
 /** base = 이번 시즌이 시작할 때(또는 참가할 때)의 기준가. 시즌 수익률 = 지금 기준가 ÷ base − 1 */
 const view = (r, state) => ({ nick: r.nick, league: r.league, tries: r.tries || 1, base: r.base ?? C.CONFIG.nav0, state });
 
-/** 하루짜리 비밀값과 섞은 IP. 비밀값은 다음 날 지워져서 저장된 값으로 IP를 거꾸로 알아낼 수 없다 */
+/** 하루짜리(day) 또는 한 주짜리('w'+월요일) 비밀값과 섞은 IP. 비밀값은 기간이 지나면 지워져서 저장된 값으로 IP를 거꾸로 알아낼 수 없다 */
 async function ipKey(db, ip, day) {
   let r = await db.prepare('SELECT salt FROM salts WHERE day = ?1').bind(day).first();
   if (!r) {
-    await db.batch([db.prepare('DELETE FROM salts WHERE day < ?1').bind(day), db.prepare('DELETE FROM joins WHERE day < ?1').bind(day), db.prepare('INSERT OR IGNORE INTO salts (day, salt) VALUES (?1, ?2)').bind(day, b64(rand(24)))]);
+    await db.batch([...['salts', 'joins'].map((t) => db.prepare(`DELETE FROM ${t} WHERE day < ?1 AND (day >= 'w') = (?1 >= 'w')`).bind(day)), db.prepare('INSERT OR IGNORE INTO salts (day, salt) VALUES (?1, ?2)').bind(day, b64(rand(24)))]);
     r = await db.prepare('SELECT salt FROM salts WHERE day = ?1').bind(day).first();
   }
   return (await sha(`${r.salt}|${ip}`)).slice(0, 16);
@@ -80,24 +85,29 @@ async function ipKey(db, ip, day) {
 const newToken = async () => { const token = b64(rand(32)); return { token, tok: await sha(token) }; };
 
 /** 새 아이디. had = 이 브라우저에서 예전에 만든 횟수(1 이상이면 재도전 리그) */
-export async function join(db, { nick, ip, had = 0, now, bulk }) {
+export async function join(db, { nick, ip, ua = '', had = 0, now, bulk }) {
   const n = typeof nick === 'string' ? nick.normalize('NFC').trim() : '', bad = nickProblem(n);
   if (bad) return { ok: false, why: bad };
   return using(db, async () => {
     if (!(await roll(db, now, bulk))) return { ok: false, why: 'busy' };
-    const day = dayOf(now), iph = await ipKey(db, ip, day);
-    const used = await db.prepare('SELECT n FROM joins WHERE day = ?1 AND iph = ?2').bind(day, iph).first();
-    if ((used?.n || 0) >= JOIN_PER_IP) return { ok: false, why: 'joins' };
-    if (((await db.prepare('SELECT SUM(n) AS n FROM joins WHERE day = ?1').bind(day).first())?.n || 0) >= JOIN_PER_DAY) return { ok: false, why: 'full' };
+    const day = dayOf(now), week = 'w' + weekOf(day), net = netOf(ip), iph = await ipKey(db, net, day), min = '*' + (Math.floor(now / 6e4) % 1440); // '*' = 오늘 모두, '*분' = 이번 1분
+    const used = Object.fromEntries((await db.prepare("SELECT iph, n FROM joins WHERE day = ?1 AND iph IN (?2, '*', ?3)").bind(day, iph, min).all()).results.map((x) => [x.iph, x.n]));
+    if ((used[iph] || 0) >= JOIN_PER_IP) return { ok: false, why: 'joins' };
+    if ((used['*'] || 0) >= JOIN_PER_DAY) return { ok: false, why: 'full' };
+    if ((used[min] || 0) >= JOIN_PER_MIN) return { ok: false, why: 'busy' };
+    // 저장값을 지워 가며 정식 랭킹에 새로 오르는 것을 줄인다. 브라우저 표시를 지워도 같은 인터넷·브라우저 종류면 한 주에 세 번까지만
+    const sig = had > 0 ? '' : await ipKey(db, `${net}|${String(ua).slice(0, 300)}`, week), many = !!sig && ((await db.prepare('SELECT n FROM joins WHERE day = ?1 AND iph = ?2').bind(week, sig).first())?.n || 0) >= FIRST_PER_WEEK;
+    if (many) had = 1;
+    const tick = (d, k) => db.prepare('INSERT INTO joins (day, iph, n) VALUES (?1, ?2, 1) ON CONFLICT(day, iph) DO UPDATE SET n = n + 1').bind(d, k);
     const id = b64(rand(12)), code = newCode(), { token, tok } = await newToken(), state = { ...C.newGame(C.CONFIG, now), life: newLife(day) }, league = had > 0 ? 1 : 0;
     try {
       await db.batch([ // 하나라도 안 되면 모두 취소된다
         db.prepare('INSERT INTO players (id, nick, nkey, code, league, tries, state, born, seen) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)').bind(id, n, n.toLowerCase(), await codeHash(readCode(code)), league, had + 1, JSON.stringify(state), now, day),
         db.prepare('INSERT INTO sessions (tok, pid, at) VALUES (?1, ?2, ?3)').bind(tok, id, now),
-        db.prepare('INSERT INTO joins (day, iph, n) VALUES (?1, ?2, 1) ON CONFLICT(day, iph) DO UPDATE SET n = n + 1').bind(day, iph),
+        tick(day, iph), tick(day, '*'), tick(day, min), ...(league ? [] : [tick(week, sig)]),
       ]);
     } catch (e) { if (/UNIQUE/i.test(String(e?.message || e))) return { ok: false, why: 'taken' }; throw e; }
-    return { ok: true, token, code, me: view({ nick: n, league, tries: had + 1 }, state) };
+    return { ok: true, token, code, ...(many ? { many } : {}), had: had + 1, me: view({ nick: n, league, tries: had + 1 }, state) };
   });
 }
 
@@ -176,12 +186,30 @@ export async function remove(db, { token, body }) {
   const r = await who(db, token);
   if (!r) return OUT;
   if (typeof body?.nick !== 'string' || body.nick.normalize('NFC').trim() !== r.nick) return { ok: false, why: 'mismatch' };
-  await db.batch([
+  await using(db, () => db.batch([
+    db.prepare('DELETE FROM reports WHERE pid = ?1 OR nick = ?2').bind(r.id, r.nick),
     db.prepare('DELETE FROM sessions WHERE pid = ?1').bind(r.id),
     db.prepare('DELETE FROM players WHERE id = ?1').bind(r.id),
     db.prepare("UPDATE boards SET at = CASE WHEN k = 'now' THEN at + 1 ELSE at END, data = replace(data, ?1, '[\"\",') WHERE k = 'now' OR k GLOB 's[0-9]*'").bind(`["${r.nick}",`), // 아이디는 한글·영문·숫자뿐이라 그대로 찾아도 된다. at을 바꿔서 순위표를 기억해 둔 곳들도 1분 안에 새로 읽게 한다
-  ]);
+  ]));
   return { ok: true };
+}
+
+/** 불편한 아이디 신고. 만든 지 하루가 지난 아이디만, 한 사람이 같은 아이디를 한 번만. 서로 다른 인터넷의 세 사람이 신고하면 이름을 가린다(관리자가 괜찮다고 한 아이디는 빼고) */
+export async function report(db, { token, body, ip, now, lab = false }) {
+  const r = await who(db, token), n = typeof body?.nick === 'string' ? body.nick.normalize('NFC') : '';
+  if (!r) return OUT;
+  if (!NICK.test(n) || n === r.nick) return { ok: false, why: 'gone' };
+  return using(db, async () => {
+    const x = await db.prepare('SELECT (SELECT born FROM players WHERE id = ?1) AS born, (SELECT nick FROM players WHERE nkey = ?2) AS nick, (SELECT COUNT(*) FROM reports WHERE pid = ?1 AND at > ?3) AS n').bind(r.id, n.toLowerCase(), now - 864e5).first();
+    if (x.nick !== n) return { ok: false, why: 'gone' };
+    if (!lab && now - x.born < 864e5) return { ok: false, why: 'early' };
+    if (x.n >= REPORTS_PER_DAY) return { ok: false, why: 'many' };
+    const y = await db.prepare('INSERT OR IGNORE INTO reports (pid, nick, iph, at) VALUES (?1, ?2, ?3, ?4)').bind(r.id, n, await ipKey(db, netOf(ip), dayOf(now)), now).run();
+    if (!y.meta.changes) return { ok: false, why: 'dup' };
+    if (((await db.prepare('SELECT COUNT(DISTINCT iph) AS n FROM reports WHERE nick = ?1').bind(n).first())?.n || 0) >= REPORTS_TO_HIDE) await veil(db, n);
+    return { ok: true };
+  });
 }
 
 // ---------------------------------------------------------------- 체결

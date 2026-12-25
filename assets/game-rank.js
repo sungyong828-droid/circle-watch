@@ -12,14 +12,14 @@ const KO = {
   say: ['첫 아이디만 오르는 정식 랭킹이에요. {n}일 남았어요.', '파산했거나 아이디를 다시 만든 사람끼리 겨루는 재도전 리그예요.'], trialSay: '지금은 연습 시즌이에요. {n}일 뒤에 시즌 1이 시작돼요.', trialB: '{t}에 시즌 1이 시작돼요. 자산은 그대로 이어지고, 수익률만 모두 0%부터 다시 겨뤄요.',
   league: ['정식 랭킹', '재도전 리그'], ret: '시즌 수익률', place: '{n}위', of: ['정식 랭킹 {n}명 중', '재도전 리그 {n}명 중'], tries: '{n}번째 시도', total: '총자산 {w}', between: '그 사이에 {n}명이 있어요', podium: '랭킹 시상대', me: '나',
   joinH: '내 순위도 궁금하다면?', joinB: '아이디만 정하면 참가할 수 있어요. 이메일이나 비밀번호는 필요 없어요.', join: '랭킹 참가하기', have: '이미 아이디가 있어요', homeJoin: '다른 사람들과 겨뤄 볼까요?', homeJoinS: '아이디만 정하면 랭킹에 참가해요', manage: '내 아이디 관리',
-  empty: ['아직 참가한 사람이 없어요. 첫 번째 주인공이 되어 보세요!', '아직 재도전하는 사람이 없어요.'], soon: '순위를 계산하고 있어요. 조금 뒤 순위표에 저절로 올라가요.', asOf: '{t} 기준이에요. 장이 열려 있으면 10분쯤마다 새로 계산해서, 위쪽의 내 수익률과 조금 다를 수 있어요.', wait: '순위를 불러오는 중이에요…', again: '다시 불러오기', hid: '가려진 아이디', report: '불편한 아이디가 보이면 알려 주세요',
+  empty: ['아직 참가한 사람이 없어요. 첫 번째 주인공이 되어 보세요!', '아직 재도전하는 사람이 없어요.'], soon: '순위를 계산하고 있어요. 조금 뒤 순위표에 저절로 올라가요.', asOf: '{t} 기준이에요. 장이 열려 있으면 10분쯤마다 새로 계산해서, 위쪽의 내 수익률과 조금 다를 수 있어요.', wait: '순위를 불러오는 중이에요…', again: '다시 불러오기', hid: '가려진 아이디', report: '불편한 아이디가 보이면 알려 주세요', rep: '불편한 아이디 신고하기', repB: '신고할 아이디 옆의 단추를 눌러 주세요. 여러 사람이 신고하면 이름이 가려져요.', repX: '신고', repSure: '정말 신고', repDone: '신고함', repEnd: '신고 그만하기', repOk: '신고했어요. 알려 줘서 고마워요!', repErr: { dup: '이미 신고한 아이디예요.', early: '아이디를 만들고 하루가 지나면 신고할 수 있어요.', many: '오늘은 더 신고할 수 없어요. 내일 다시 해 주세요.', gone: '지금은 없는 아이디예요.' },
 };
 const EN = {
   season: 'Season {n}', trial: 'Practice season', people: '{n} players', left: '{n} days left',
   say: ['The main ranking is for first IDs only. {n} days left.', 'The comeback league is for anyone on a second attempt or later.'], trialSay: 'This is a practice season. Season 1 starts in {n} days.', trialB: 'Season 1 starts {t}. You keep your assets, and everyone’s return starts again from 0%.',
   league: ['Main ranking', 'Comeback league'], ret: 'Season return', place: '#{n}', of: ['out of {n} in the main ranking', 'out of {n} in the comeback league'], tries: 'Attempt {n}', total: 'Assets {w}', between: '{n} players in between', podium: 'Ranking podium', me: 'Me',
   joinH: 'Want to see your rank?', joinB: 'Just pick an ID to join. No email or password needed.', join: 'Join the ranking', have: 'I already have an ID', homeJoin: 'Ready to take on others?', homeJoinS: 'Pick an ID to join the ranking', manage: 'Manage my ID',
-  empty: ['No one has joined yet. Be the first!', 'No one is making a comeback yet.'], soon: 'Working out your rank. You’ll show up here in a moment.', asOf: 'As of {t}. Updated about every 10 minutes while a market is open, so it can differ a little from your return above.', wait: 'Loading the ranking…', again: 'Reload', hid: 'Hidden ID', report: 'See an offensive ID? Let us know',
+  empty: ['No one has joined yet. Be the first!', 'No one is making a comeback yet.'], soon: 'Working out your rank. You’ll show up here in a moment.', asOf: 'As of {t}. Updated about every 10 minutes while a market is open, so it can differ a little from your return above.', wait: 'Loading the ranking…', again: 'Reload', hid: 'Hidden ID', report: 'See an offensive ID? Let us know', rep: 'Report an offensive ID', repB: 'Tap the button next to the ID. If several people report it, the name gets hidden.', repX: 'Report', repSure: 'Sure?', repDone: 'Reported', repEnd: 'Stop reporting', repOk: 'Reported. Thanks for letting us know!', repErr: { dup: 'You already reported this ID.', early: 'You can report once your ID is a day old.', many: 'No more reports today. Try again tomorrow.', gone: 'That ID no longer exists.' },
 };
 const W = () => (isEn() ? EN : KO), f = (s, v) => s.replace(/\{(\w)\}/g, (_, k) => v[k]), n0 = (x) => num(Math.round(x));
 const wide = (s) => [...s].reduce((n, c) => n + (/[가-힣WMm]/.test(c) ? 1 : 0.62), 0); // 대략 몇 글자 폭인지
@@ -35,7 +35,8 @@ function clean(j) {
 
 /** ask(act): 서버에 묻기, acc: 내 아이디, line(why): 못 받은 까닭 */
 export default function ranking({ e, btn, put, say, ask, acc, open, line, shown, bust }) {
-  let league = 0, data = null, got = 0, whose = '', bad = '', busy = false, live = false, tries = 0, timer = 0;
+  let league = 0, data = null, got = 0, whose = '', bad = '', busy = false, live = false, tries = 0, timer = 0, rep = false, sure = '';
+  const told = new Set(); // 이번에 신고한 아이디
   const $ = (x) => document.getElementById(x), nick = () => acc.me?.nick || '';
   const face = (lv, mood) => { const s = portrait(LOOKS[lv], { words: D().words, face: true, mood }); s.setAttribute('aria-hidden', 'true'); s.removeAttribute('role'); return s; };
   async function load(force) {
@@ -51,7 +52,16 @@ export default function ranking({ e, btn, put, say, ask, acc, open, line, shown,
     if (d && who && !d.me && tries++ < 4) timer = setTimeout(() => { if (live && shown() && !document.hidden) load(true); }, 18e3); // 방금 참가했으면 순위가 나올 때 한 번 더
   }
   const speak = () => say('guide', seasonOf() === 0 && !league ? f(W().trialSay, { n: daysLeft() }) : f(W().say[league], { n: daysLeft() }));
-  const row = (x) => { const mine = !x.veil && x.name === nick(); return e('div', { class: 'rk-r' + (mine ? ' me' : ''), role: 'listitem' }, e('b', { class: 'rk-n' }, n0(x.n)), face(C.level(x.t), x.n < 4 ? 'happy' : undefined), e('div', {}, e('b', { class: wide(x.name) > 8 ? 'long' : '' }, x.name, mine && e('em', {}, W().me)), e('small', {}, D().titles[C.level(x.t)]), e('small', {}, (league ? f(W().tries, { n: x.tr }) + ' · ' : '') + f(W().total, { w: won(x.t) }))), e('b', { class: x.r <= -0.0005 ? 'down' : x.r >= 0.0005 ? 'up' : '' }, pct(x.r, 1))); };
+  // 신고: '신고' → '정말 신고' 두 번 눌러야 보낸다
+  async function tell(name) {
+    if (sure !== name) { sure = name; paint(); return; }
+    sure = ''; const r = await ask('report', { nick: name });
+    if (r.ok || r.why === 'dup') told.add(name);
+    say('guide', r.ok ? W().repOk : W().repErr[r.why] || line(r.why)); if (r.why === 'early' || r.why === 'many') rep = false;
+    if (live && shown()) paint();
+  }
+  const flag = (x) => btn(told.has(x.name) ? W().repDone : sure === x.name ? W().repSure : W().repX, () => tell(x.name), 'rk-x' + (sure === x.name ? ' go' : ''));
+  const row = (x) => { const mine = !x.veil && x.name === nick(); const F = rep && !mine && !x.veil && flag(x); if (F && told.has(x.name)) F.disabled = true; return e('div', { class: 'rk-r' + (mine ? ' me' : '') + (F ? ' rep' : ''), role: 'listitem' }, e('b', { class: 'rk-n' }, n0(x.n)), face(C.level(x.t), x.n < 4 ? 'happy' : undefined), e('div', {}, e('b', { class: wide(x.name) > 8 ? 'long' : '' }, x.name, mine && e('em', {}, W().me)), e('small', {}, D().titles[C.level(x.t)]), e('small', {}, (league ? f(W().tries, { n: x.tr }) + ' · ' : '') + f(W().total, { w: won(x.t) }))), F || e('b', { class: x.r <= -0.0005 ? 'down' : x.r >= 0.0005 ? 'up' : '' }, pct(x.r, 1))); };
   function paint() {
     const P = $('panel'), w = W(), id = nick(), B = data;
     if (!B) { $('podium')?.remove(); put(P, e('div', { class: 'card' }, e('p', { class: 'note', role: 'status' }, bad ? line(bad) : w.wait), bad && btn(w.again, () => { bad = ''; paint(); load(true); }, 'go')), id ? btn(w.manage, () => open('mine'), 'small') : joinCard()); return; }
@@ -63,7 +73,7 @@ export default function ranking({ e, btn, put, say, ask, acc, open, line, shown,
       !id ? joinCard() : bust() || (mine ? e('div', { class: 'rk-me' }, e('div', {}, e('small', {}, id), e('b', {}, f(w.place, { n: n0(M.n) })), e('small', {}, f(w.of[M.league], { n: n0(B.n[M.league]) }))), e('div', {}, e('small', {}, w.ret), e('b', {}, pct(mine.r, 1)))) : e('p', { class: 'stop calm', role: 'status' }, w.soon)),
       seg, top.length ? e('div', { class: 'card rk-l', role: 'list' }, top.map(row), around.length > 0 && skip > 0 && e('p', { class: 'rk-gap' }, f(w.between, { n: n0(skip) })), around.map(row)) : e('div', { class: 'card' }, e('p', { class: 'note' }, w.empty[league])),
       e('p', { class: 'note rk-at' }, f(w.asOf, { t: Date.now() - B.at < 72e5 ? clock(B.at) : dayHm(B.at) })), bad && e('p', { class: 'stop' }, line(bad)),
-      id && btn(w.manage, () => open('mine'), 'small'), e('p', { class: 'note' }, e('a', { href: '/feedback', target: '_blank', rel: 'noopener' }, w.report)));
+      id && btn(w.manage, () => open('mine'), 'small'), id ? btn(rep ? w.repEnd : w.rep, () => { rep = !rep; sure = ''; paint(); if (rep) say('guide', w.repB); }, 'small') : e('p', { class: 'note' }, e('a', { href: '/feedback', target: '_blank', rel: 'noopener' }, w.report)));
     podium(top.slice(0, 3));
   }
   const joinCard = () => e('div', { class: 'card' }, e('h2', {}, W().joinH), e('p', { class: 'note' }, W().joinB), btn(W().join, () => open('join'), 'go'), btn(W().have, () => open('back'), 'small'));
@@ -80,7 +90,7 @@ export default function ranking({ e, btn, put, say, ask, acc, open, line, shown,
   return {
     draw() { if (!live) { live = true; tries = 0; league = acc.me?.league || 0; } paint(); load(); },
     hello: speak, retLabel: () => W().ret,
-    leave() { live = false; clearTimeout(timer); $('podium')?.remove(); },
+    leave() { live = false; rep = false; sure = ''; clearTimeout(timer); $('podium')?.remove(); },
     home: () => e('button', { type: 'button', class: 'card rk-home', onclick: () => open('join') }, e('span', {}, e('b', {}, W().homeJoin), e('small', {}, W().homeJoinS)), e('span', { 'aria-hidden': 'true' }, '›')),
   };
 }

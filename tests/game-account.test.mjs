@@ -41,7 +41,7 @@ test('다시 만든 아이디는 재도전 리그, 같은 인터넷에서 하루
   for (let i = 2; i < JOIN_PER_IP; i++) assert.ok((await join(db, { nick: 'user' + i, ip: '1.2.3.4', now: OPEN })).ok);
   assert.equal((await join(db, { nick: 'over', ip: '1.2.3.4', now: OPEN })).why, 'joins');
   assert.ok((await join(db, { nick: 'other', ip: '5.6.7.8', now: OPEN })).ok);
-  assert.ok((await join(db, { nick: 'nextday', ip: '1.2.3.4', now: OPEN + 864e5 })).ok); assert.equal(db.db.prepare('SELECT COUNT(*) c FROM salts').get().c, 1);
+  assert.ok((await join(db, { nick: 'nextday', ip: '1.2.3.4', now: OPEN + 864e5 })).ok); assert.equal(db.db.prepare("SELECT COUNT(*) c FROM salts WHERE day < 'w'").get().c, 1);
 });
 test('되찾기: 다른 기기에서 같은 기록, 틀린 코드는 거절, 나가면 그 기기만, 새 코드를 받으면 옛 코드와 다른 기기는 끝', async () => {
   const { db, code, token } = await start(); await go(db, token, { side: 'buy', sym: '005930.KS', amount: 3e7 });

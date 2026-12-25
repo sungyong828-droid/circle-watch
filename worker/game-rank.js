@@ -61,7 +61,7 @@ export async function roll(db, now, bulk) {
     else if (again.at < S) {
       const won = await prices(db, now, bulk);
       await db.batch([db.prepare(BOARD).bind(won, now, again.at, 's' + again.at), db.prepare(REBASE).bind(won), put(db, 'season', S, ''),
-        db.prepare('DELETE FROM sessions WHERE pid IN (SELECT id FROM players WHERE seen < ?1)').bind(dayAgo(now, KEEP_DAYS)), db.prepare('DELETE FROM players WHERE seen < ?1').bind(dayAgo(now, KEEP_DAYS)), db.prepare('DELETE FROM boards WHERE k = ?1').bind('s' + (S - 5)),
+        db.prepare('DELETE FROM sessions WHERE pid IN (SELECT id FROM players WHERE seen < ?1)').bind(dayAgo(now, KEEP_DAYS)), db.prepare('DELETE FROM players WHERE seen < ?1').bind(dayAgo(now, KEEP_DAYS)), db.prepare('DELETE FROM boards WHERE k = ?1').bind('s' + (S - 5)), db.prepare('DELETE FROM reports WHERE at < ?1').bind(now - 90 * 864e5),
         db.prepare(BOARD).bind(won, now, S, 'now')]); // 모두 되거나 모두 안 되거나
     }
     doneSeason.set(db, S);
@@ -107,11 +107,21 @@ export async function rank(db, { nick, now, bulk, later }) {
   return out;
 }
 
-/** 관리자 화면: 새로 만든 순서대로(또는 찾은) 아이디와 가렸는지 */
+const names = async (db, k) => JSON.parse((await row(db, k))?.data || '[]'), keep = (db, k, L) => put(db, k, 0, JSON.stringify([...new Set(L)].slice(-2000)));
+/** 신고가 모인 아이디의 이름을 가린다. 관리자가 괜찮다고 한 아이디('fine')는 그대로 둔다 */
+export async function veil(db, nick) {
+  if ((await names(db, 'fine')).includes(nick)) return;
+  await keep(db, 'hid', [...(await names(db, 'hid')), nick]).run(); memo.delete(db);
+}
+
+/** 관리자 화면: 신고가 많은 순서, 그다음 새로 만든 순서대로(또는 찾은) 아이디와 가렸는지 */
 export async function admin(db, { find: q = '', hide = null, on = false }) {
-  let hid = JSON.parse((await row(db, 'hid'))?.data || '[]');
-  if (hide) { hid = [...new Set(on ? [...hid, hide] : hid.filter((x) => x !== hide))].slice(-2000); await put(db, 'hid', 0, JSON.stringify(hid)).run(); memo.delete(db); }
-  const H = new Set(hid), key = q.toLowerCase(), L = (await db.prepare('SELECT nick, league, tries, born, seen FROM players WHERE ?1 = \'\' OR instr(nkey, ?1) > 0 ORDER BY born DESC LIMIT 50').bind(key).all()).results;
+  if (hide) { // 가리기 / 다시 보이기(= 괜찮은 아이디로 확인: 그동안의 신고를 지우고, 다시 신고가 모여도 저절로 가려지지 않는다)
+    const [h, f] = [await names(db, 'hid'), await names(db, 'fine')], less = (L) => L.filter((x) => x !== hide);
+    await db.batch([keep(db, 'hid', on ? [...h, hide] : less(h)), keep(db, 'fine', on ? less(f) : [...f, hide]), ...(on ? [] : [db.prepare('DELETE FROM reports WHERE nick = ?1').bind(hide)])]); memo.delete(db);
+  }
+  const hid = await names(db, 'hid');
+  const H = new Set(hid), key = q.toLowerCase(), L = (await db.prepare('SELECT nick, league, tries, born, seen, (SELECT COUNT(*) FROM reports r WHERE r.nick = p.nick) AS reports FROM players p WHERE ?1 = \'\' OR instr(nkey, ?1) > 0 ORDER BY reports DESC, born DESC LIMIT 50').bind(key).all()).results;
   const n = await db.prepare('SELECT COUNT(*) AS n FROM players').first();
   return { n: n?.n || 0, hidden: hid, list: L.map((x) => ({ ...x, hidden: H.has(x.nick) })) };
 }

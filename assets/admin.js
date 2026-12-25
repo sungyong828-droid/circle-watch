@@ -223,17 +223,18 @@
   let gameL = null, gameQ = '';
   function gameHtml(msg = '') {
     const typed = document.getElementById('adm-game-q'); if (typed) gameQ = typed.value.trim(); // 1분마다 새로 그려도 적던 글자를 남긴다
-    if (!gameL) return `<p class="adm-dim">${esc(msg) || '불편한 아이디를 순위표에서 가릴 수 있어요.'}</p><div class="adm-row"><button type="button" class="btn-ghost sm" data-game="load">아이디 목록 보기</button></div>`;
+    if (!gameL) return `<p class="adm-dim">${esc(msg) || '불편한 아이디를 가리고, 오늘 게임 사용량을 볼 수 있어요. 세 사람이 신고한 아이디는 저절로 가려져요.'}</p><div class="adm-row"><button type="button" class="btn-ghost sm" data-game="load">아이디 목록 보기</button></div>`;
     return `<div class="adm-row"><input id="adm-game-q" type="search" maxlength="10" placeholder="아이디 찾기" aria-label="아이디 찾기" value="${esc(gameQ)}"><button type="button" class="btn-ghost sm" data-game="load">찾기</button></div>
-      <p class="adm-dim">모두 ${nf(gameL.n)}명 · 가린 아이디 ${nf(gameL.hidden.length)}개 · 최근에 만든 50개까지 보여요.${msg ? ' ' + esc(msg) : ''}</p>
-      ${gameL.list.length ? `<ul class="adm-list">${gameL.list.map((x) => `<li><span><b>${esc(x.nick)}</b> <small class="adm-dim">${x.league ? '재도전 리그' : '정식 랭킹'} · ${nf(x.tries)}번째 · 마지막 접속 ${esc(md(x.seen))}</small></span><button type="button" class="btn-ghost sm" data-game="${x.hidden ? 'show' : 'hide'}" data-nick="${esc(x.nick)}">${x.hidden ? '다시 보이기' : '가리기'}</button></li>`).join('')}</ul>` : '<p class="adm-dim">찾는 아이디가 없어요.</p>'}`;
+      <p class="adm-dim">오늘 게임 사용량 <b class="${gameL.use >= gameL.max * 0.8 ? 'down' : ''}">${Math.round((gameL.use / gameL.max) * 100)}%</b> (${nf(gameL.use)} / ${nf(gameL.max)}) · 오늘 새 아이디 ${nf(gameL.joins)}개${gameL.use >= gameL.max * 0.8 ? ' · 많이 몰려서 새 참가를 잠시 멈췄어요' : ''}</p>
+      <p class="adm-dim">모두 ${nf(gameL.n)}명 · 가린 아이디 ${nf(gameL.hidden.length)}개 · 신고가 많은 순서로 50개까지 보여요.${msg ? ' ' + esc(msg) : ''}</p>
+      ${gameL.list.length ? `<ul class="adm-list">${gameL.list.map((x) => `<li><span><b>${x.reports ? `🚩 신고 ${nf(x.reports)} · ` : ''}${esc(x.nick)}</b> <small class="adm-dim">${x.league ? '재도전 리그' : '정식 랭킹'} · ${nf(x.tries)}번째 · 마지막 접속 ${esc(md(x.seen))}</small></span><button type="button" class="btn-ghost sm" data-game="${x.hidden ? 'show' : 'hide'}" data-nick="${esc(x.nick)}">${x.hidden ? '다시 보이기' : '가리기'}</button>${x.reports && !x.hidden ? `<button type="button" class="btn-ghost sm" data-game="show" data-nick="${esc(x.nick)}">괜찮음</button>` : ''}</li>`).join('')}</ul>` : '<p class="adm-dim">찾는 아이디가 없어요.</p>'}`;
   }
   async function gameAct(b) {
     const k = b.dataset.game, q = document.getElementById('adm-game-q'); if (q) gameQ = q.value.trim();
     b.disabled = true; let msg = '';
     try {
       const j = await (await api('/api/admin/game?find=' + encodeURIComponent(gameQ) + (k === 'load' ? '' : `&hide=${encodeURIComponent(b.dataset.nick)}&on=${k === 'hide' ? 1 : 0}`))).json();
-      if (j.ok) { gameL = j; if (k !== 'load') msg = k === 'hide' ? '가렸어요. 1분 안에 순위표에 반영돼요.' : '다시 보이게 했어요.'; } else msg = j.off ? '게임 저장소가 아직 연결되지 않았어요.' : j.message || '한글·영문·숫자로 찾아 주세요.';
+      if (j.ok) { gameL = j; if (k !== 'load') msg = k === 'hide' ? '가렸어요. 1분 안에 순위표에 반영돼요.' : '괜찮은 아이디로 표시했어요. 신고가 다시 모여도 저절로 가려지지 않아요.'; } else msg = j.off ? '게임 저장소가 아직 연결되지 않았어요.' : j.message || '한글·영문·숫자로 찾아 주세요.';
     } catch { msg = '불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.'; }
     const box = document.getElementById('adm-game-body'); if (box) box.innerHTML = gameHtml(msg);
   }

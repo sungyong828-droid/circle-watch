@@ -862,7 +862,7 @@ def privacy_page():
             '실적 예측 투표: 투표한 선택과 무작위 기기 ID.',
             '다른 기기로 옮기기: 암호화한 내 설정을 10분 동안만 보관하고, 받으면 바로 지워요.',
             '파이어 생존기 랭킹(직접 참가할 때만): 정한 아이디, 게임 속 자산·거래·달력 기록, 만든 때와 마지막 접속 날짜, 원래 값으로 되돌릴 수 없게 바꾼 되찾기 코드와 로그인 표. 아이디·칭호·수익률·총자산은 순위표에서 <b>모두에게 보여요</b>. 혼자 할 때의 기록은 기기 안에만 저장돼요.',
-            '게임 아이디를 너무 많이 만들지 못하게 IP를 그날만 쓰는 비밀값과 섞은 해시로 세요. 원래 IP는 저장하지 않아요. 로그인을 유지하려고 게임에서만 쓰는 쿠키 2개를 써요(최대 400일).',
+            '게임 아이디를 너무 많이 만들지 못하게 IP를 그날만 쓰는 비밀값과 섞은 해시로 세요. 정식 랭킹에 여러 번 오르는 것을 막으려고, 참가할 때 IP와 브라우저 종류를 한 주만 쓰는 비밀값과 섞은 해시로도 세요. 원래 IP는 저장하지 않고, 비밀값과 해시는 기간이 지나면 지워요. 불편한 아이디를 신고하면 누가 어떤 아이디를 신고했는지 최대 약 6개월 보관해요. 로그인을 유지하려고 게임에서만 쓰는 쿠키 2개를 써요(최대 400일).',
         ])),
         ('보관·처리 위탁', _ul([
             '정보는 Cloudflare(미국) 서버에 저장되고 처리돼요. 방문 기록은 통계용으로 보관하며, 삭제를 원하면 문의 페이지로 요청해 주세요.',
@@ -875,7 +875,7 @@ def privacy_page():
             '게임 아이디와 기록은 게임의 랭킹 → 내 아이디 관리 → 아이디와 기록 지우기에서 바로 지울 수 있어요.',
             '그 밖의 확인·삭제 요청과 문의는 <a href="feedback">문의 페이지</a>로 보내 주세요.',
         ])),
-    ], 'We do not collect names, contacts, accounts or passwords, and the dashboard needs no sign-up. Holdings, watchlists and notes stay on your device only. We record anonymous visit statistics (random device ID, date, referrer, country, device type, language, salted IP hash), anonymous feature usage and errors, and newly added ticker names for popularity rankings. Push notifications store the browser push endpoint, target prices and tickers you chose (deleted after 90 days of inactivity or when turned off). If you join the FIRE Survivor game ranking, we store the ID you choose, your in-game assets, trades and calendar, creation and last-visit dates, and one-way hashes of your recovery code and login token; your ID, title, return and total assets are public in the ranking. IPs are only counted as a hash salted with a daily secret, and two game-only cookies keep you signed in (up to 400 days). You can delete your ID and data anytime in the game (Ranking > Manage my ID); IDs unused for over a year are deleted when the next season starts. Data is processed on Cloudflare; it is never sold. Contact us via the feedback page.')
+    ], 'We do not collect names, contacts, accounts or passwords, and the dashboard needs no sign-up. Holdings, watchlists and notes stay on your device only. We record anonymous visit statistics (random device ID, date, referrer, country, device type, language, salted IP hash), anonymous feature usage and errors, and newly added ticker names for popularity rankings. Push notifications store the browser push endpoint, target prices and tickers you chose (deleted after 90 days of inactivity or when turned off). If you join the FIRE Survivor game ranking, we store the ID you choose, your in-game assets, trades and calendar, creation and last-visit dates, and one-way hashes of your recovery code and login token; your ID, title, return and total assets are public in the ranking. IPs are only counted as a hash salted with a daily secret (plus, when joining, an IP and browser-type hash salted with a weekly secret, to limit repeat entries); reports of offensive IDs are kept for up to about six months; and two game-only cookies keep you signed in (up to 400 days). You can delete your ID and data anytime in the game (Ranking > Manage my ID); IDs unused for over a year are deleted when the next season starts. Data is processed on Cloudflare; it is never sold. Contact us via the feedback page.')
 
 
 def build(dist):

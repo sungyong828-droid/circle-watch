@@ -1,5 +1,5 @@
-// Cloudflare Pages: /api/game/me·rank·cal(GET) · join · login · logout · code · order · event · delete(POST) — 아이디, 서버 체결, 순위, 달력. 자세한 규칙은 worker/game-account.js
-import { event, join, labState, login, logout, me, nickProblem, order, recode, remove, using } from '../../../worker/game-account.js';
+// Cloudflare Pages: /api/game/me·rank·cal(GET) · join · login · logout · code · order · event · delete · report(POST) — 아이디, 서버 체결, 순위, 달력. 자세한 규칙은 worker/game-account.js
+import { event, join, labState, login, logout, me, nickProblem, order, recode, remove, report, using } from '../../../worker/game-account.js';
 import { calendar } from '../../../worker/game-life.js';
 import { rank } from '../../../worker/game-rank.js';
 import { bulkPrices, quotesFor } from '../../../worker/game-api.js';
@@ -32,14 +32,15 @@ export async function onRequest({ request, env, params, waitUntil }) {
     if (!body || typeof body !== 'object') return json({ ok: false, why: 'fail' }, 400);
     if (act === 'join') {
       if (token && (await me(db, { token, now, bulk: bulkPrices })).ok) return json({ ok: false, why: 'already' });
-      const had = Math.min(98, Math.max(0, parseInt(readCookie(request, HAD), 10) || 0));
-      const { token: t, ...r } = await join(db, { nick: body.nick, ip: request.headers.get('cf-connecting-ip') || 'unknown', had, now, bulk: bulkPrices });
-      return json(r, 200, r.ok ? [cookie(IN, t, YEAR), cookie(HAD, String(had + 1), YEAR)] : []);
+      const had = Math.min(98, Math.max(0, parseInt(readCookie(request, HAD), 10) || 0, Number.isInteger(body.had) ? body.had : 0)); // 쿠키만 지운 경우: 화면 저장값에 남은 수도 본다
+      const { token: t, ...r } = await join(db, { nick: body.nick, ip: request.headers.get('cf-connecting-ip') || 'unknown', ua: request.headers.get('user-agent') || '', had, now, bulk: bulkPrices });
+      return json(r, 200, r.ok ? [cookie(IN, t, YEAR), cookie(HAD, String(r.had), YEAR)] : []);
     }
     if (act === 'login') { const { token: t, ...r } = await login(db, { code: body.code, now }); return json(r, 200, r.ok ? [cookie(IN, t, YEAR), ...(readCookie(request, HAD) ? [] : [cookie(HAD, '1', YEAR)])] : []); }
     if (act === 'logout') return json(await logout(db, { token }), 200, [cookie(IN, '', 0)]);
     if (act === 'code') return json(await recode(db, { token }));
     if (act === 'delete') { const r = await remove(db, { token, body }); return json(r, 200, r.ok ? [cookie(IN, '', 0)] : []); }
+    if (act === 'report') return json(await report(db, { token, body, ip: request.headers.get('cf-connecting-ip') || 'unknown', now, lab: LAB(env) }));
     if (act === 'event') return json(await event(db, { token, body, now: Date.now, bulk: bulkPrices, lab: LAB(env), quotesFor: (s) => quotesFor(s, caches.default, { waitUntil }) }));
     if (act === 'order') return json(await order(db, { token, body, now: Date.now, bulk: bulkPrices, quotesFor: (s) => quotesFor(s, caches.default, { waitUntil }) }));
   } catch (e) { console.error('game', act, String(e?.message || e).slice(0, 120)); return json({ ok: false, why: 'fail' }, 500); }
