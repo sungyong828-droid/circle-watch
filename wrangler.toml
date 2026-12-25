@@ -17,3 +17,23 @@ id = "a8b6d687f1e140d38b1d720e20afb360"
 binding = "STATS"
 database_name = "yongs-portfolio-stats"
 database_id = "38560b19-4d2e-4459-b7b9-7800e5cfbd9c"
+
+# ---- 테스트 사이트(test 등 실제가 아닌 배포)에만 쓰는 설정 ----
+# 테스트 쪽에 하나라도 따로 정하면 위의 것을 이어받지 않으므로 똑같이 다시 적고, 게임 저장소(GAME)만 더한다.
+# 실제 사이트에는 GAME이 없다 → 게임 아이디·서버 거래가 '준비 중'으로 답한다.
+[env.preview.ai]
+binding = "AI"
+
+[[env.preview.kv_namespaces]]
+binding = "SUMS"
+id = "a8b6d687f1e140d38b1d720e20afb360"
+
+[[env.preview.d1_databases]]
+binding = "STATS"
+database_name = "yongs-portfolio-stats"
+database_id = "38560b19-4d2e-4459-b7b9-7800e5cfbd9c"
+
+[[env.preview.d1_databases]]
+binding = "GAME"
+database_name = "fire-game-test"
+database_id = "81f4abc2-054b-4e33-9f99-768c751e6af8"
