@@ -6763,7 +6763,105 @@ ${what.join(' · ')}
     return [x.warn ? 'neg' : 'neu', sym === 'CRCL' ? 'news:c-upd' : 'snews:c-supd', `📌 <b>${md(isoToTs(x.d))}</b> <span data-noi18n>${esc(one)}</span>`, null, x.warn ? 3 : 2];
   }
 
+  // ---- 🔎 이슈 한눈에: 기사 제목을 이슈별로 묶고, 이미 있는 자료로 '지금 상태'를 한 줄 붙인다(AI 없이 규칙으로)
+  // [id, 한국어, 영어, 제목 조건, 업계 기사도 이 말이 있으면 포함] — 위에 있는 이슈가 먼저 가져간다(기사 하나는 한 이슈에만)
+  const ISS_GEN = [
+    ['law', '소송·규제', 'Legal & regulation', /소송|규제|수사|제재|기소|고발|벌금|과징금|압수|세금|반독점|관세|횡령|배임|lawsuit|\bsue[sd]?\b|criminal|\bcharges\b|\bprobe|investigat|antitrust|regulat|\bbans?\b|\bfine[ds]\b|export (control|curb|ban)|tariff|\bcourt\b/i],
+    ['earn', '실적·전망', 'Earnings & outlook', /실적|매출|영업이익|순이익|어닝|가이던스|earnings|revenue|guidance|quarterly|\bprofits?\b|\bEPS\b/i],
+    ['ret', '배당·자사주', 'Dividends & buybacks', /배당|자사주|주주환원|무상증자|액면분할|dividend|buyback|repurchase|stock split/i],
+    ['deal', '계약·제휴·인수', 'Deals & partnerships', /인수|합병|제휴|협력|계약|수주|공급|파트너|맞손|합작|지분|acqui|merger|partner|contract|\bdeals?\b|agreement|collaborat|\bsuppl(y|ies)\b|invests? in|\bstake\b|joint venture/i],
+    ['prod', '제품·기술·생산', 'Products & production', /출시|신제품|양산|개발|특허|공장|증설|기술|신약|launch|unveil|\breleases?\b|new (chip|product|model|platform|drug)|roadmap|factory|\bplants?\b|production/i],
+    ['chief', '경영진·직원', 'Leadership & staff', /대표이사|회장|경영진|임원|사임|취임|선임|노조|성과급|직원|layoff|resign|appoint|step(s|ped) down|employees|CEO.{0,40}(resign|step|quit|fired|apolog|\bpay\b|salary|return|replac|sells?\b|교체|연봉|복귀|매도)|(new|names?|interim) CEO|(새|신임|임시) ?CEO/i],
+    ['view', '전문가 의견', 'Analyst views', /목표가|목표주가|투자의견|상향|하향|애널리스트|저평가|고평가|price target|upgrade|downgrade|analyst|\brating\b|\bpicks?\b|Wall Street|Burry|Cramer|Druckenmiller|valuation|(over|under)valued|(buy|sell)\b.{0,25}(stock|shares|now|rating)|stock.{0,25}\b(buy|sell)\b/i],
+    ['move', '주가 움직임', 'Price moves', /주가|급등|급락|상승|하락|강세|약세|신고가|신저가|\bshares\b|\bstocks?\b|rall(y|ies)|surge|plunge/i],
+  ];
+  const STABLE_RE = /USDC|EURC|스테이블|stablecoin|서클|Circle|GENIUS|CLARITY/i; // 코인 업계 기사는 서클과 닿는 것만
+  const ISS_OWN = {
+    CRCL: [
+      ['reg', '스테이블코인 규제', 'Stablecoin rules', /GENIUS|CLARITY|법안|규제|인가|OCC\b|금융위|한은|regulat|oversight|\brules?\b|\bbill\b|Senate|Congress|MiCA|charter/i, STABLE_RE],
+      ['usdc', 'USDC 유통·결제', 'USDC & payments', /USDC|EURC|유통량|결제|정산|송금|payment|settle|remittance/i, STABLE_RE],
+      ['arc', 'Arc 블록체인', 'Arc blockchain', /\bArc\b/],
+      ['rival', '경쟁 스테이블코인', 'Rival stablecoins', /테더|Tether|USDT|PYUSD|\bUSD1\b|원화 ?스테이블|은행.{0,12}스테이블|bank.{0,20}stablecoin/i, STABLE_RE],
+    ],
+    JOBY: [
+      ['faa', 'FAA 인증', 'FAA certification', /FAA|인증|형식증명|certif/i],
+      ['ops', '두바이·상용 운항', 'Dubai & service launch', /두바이|Dubai|UAE|버티포트|vertiport|운항|passenger|commercial (service|launch|flight)|상용화|Blade|seaplane/i],
+      ['cash', '현금·주식 발행', 'Cash & share sales', /유상증자|자금|\bcash\b|offering|convertible|dilut|raises? \$/i],
+      ['rival', '에어택시 경쟁사', 'Air-taxi rivals', /Archer|아처|EHang|이항|Beta Tech|Vertical Aerospace|Wisk|Eve Air/i, /./],
+    ],
+    SPCX: [
+      ['ship', '스타십', 'Starship', /스타십|스타쉽|Starship/i, /./],
+      ['link', '스타링크', 'Starlink', /스타링크|Starlink|direct.to.cell/i, /./],
+      ['gov', 'NASA·국방 계약', 'NASA & defense', /NASA|나사|국방|우주군|Pentagon|Space Force|Artemis|아르테미스|defense/i],
+      ['ai', 'AI·데이터센터', 'AI & data centers', /xAI|GPU|데이터 ?센터|data cent|AI chip|AI 칩|orbital comput/i],
+      ['lock', '보호예수·주식 물량', 'Lockup & share supply', /보호예수|락업|lock-?up|offering|insider sell/i],
+    ],
+    TEM: [
+      ['test', '검사·승인·보험', 'Tests, FDA & coverage', /FDA|보험|메디케어|Medicare|reimburs|coverage|\bMRD\b|진단|검사|assay|diagnos/i],
+      ['data', '데이터·제약사 계약', 'Data & pharma deals', /제약|AstraZeneca|아스트라|Pfizer|화이자|pharma|biotech|dataset|foundation model/i],
+    ],
+  };
+  // 이슈 옆 '지금 상태' 한 줄: [글, 자세히 볼 카드]
+  function issState(id, sym) {
+    const crcl = sym === 'CRCL', kr = isKR(sym), earnGo = crcl ? 'earn:c-earnings' : 'searn:c-searnings';
+    if (sym === 'CRCL' && (id === 'usdc' || id === 'rival')) {
+      const r = state.data?.stables?.rows?.find((x) => x.sym === (id === 'usdc' ? 'USDC' : 'USDT')), u = state.data?.stables?.rows?.find((x) => x.sym === 'USDC');
+      if (id === 'usdc' && r?.ch30 != null) return [`${EN ? 'Supply' : '유통량'} <b>${usd(current('usdcTotal').v)}</b> · ${EN ? '30 days' : '30일'} ${sp(r.ch30)}`, 'usdc:c-usdc'];
+      if (id === 'rival' && r?.share != null && u?.share != null) return [`${EN ? 'Share' : '점유율'} USDC <b>${pctPlain(u.share)}</b> · USDT ${pctPlain(r.share)}`, 'usdc:c-stables'];
+    }
+    if (sym === 'JOBY' && id === 'faa') { const F = faaData(), s = F?.stages?.find((x) => x.n === 5); if (s) return [`${EN ? 'Final stage' : '마지막 5단계'} <b>${EN ? 'Joby' : '조비'} ${s.joby}%</b> · FAA ${s.faa}%`, 'searn:c-faa']; }
+    if (sym === 'JOBY' && id === 'cash') { const R = sRunway(st(sym).earn); if (R) return [`${EN ? 'Cash' : '현금'} <b>${usd(R.liq)}</b> · ${EN ? `about ${(R.quarters / 4).toFixed(1)} years at the current pace` : `지금 속도로 약 ${(R.quarters / 4).toFixed(1)}년치`}`, 'searn:c-searnings']; }
+    if (sym === 'SPCX' && id === 'lock') { const L = nextLockup(); if (L) return [`${EN ? 'Next unlock' : '다음 해제'} <b>${krDate(L.date)}</b> · ${EN ? `up to ${unit(L.shares)} shares` : `최대 ${unit(L.shares)}주`}`, 'searn:c-lockup']; }
+    if (id === 'earn' && kr) {
+      const F = st(sym).krinfo?.finance, P = (F?.periods || []).filter((x) => !x.cns).at(-1), a = P && F.rows?.['매출액']?.[P.key], b = P && F.rows?.['영업이익']?.[P.key];
+      if (a != null) return [`${esc(P.title.replace(/\.$/, ''))} ${EN ? 'sales' : '매출'} <b>${eok(a)}</b>${b != null ? ` · ${EN ? 'operating profit' : '영업이익'} ${eok(b)}` : ''}`, earnGo];
+    } else if (id === 'earn') {
+      const E = crcl ? state.earnings : st(sym).earn, Q = withPrEps(sym, E?.quarters || []), q = Q.at(-1), y = yoyQ(Q, q), d = E?.next?.date;
+      const a = q?.revenue != null ? `${EN ? 'Last quarter sales' : '지난 분기 매출'} <b>${usd(q.revenue)}</b>${y != null ? ` ${sp(y)}` : ''}` : '', b = d && dday(d) >= 0 ? `${EN ? 'next report' : '다음 발표'} ${krDate(d)}${E.next.estimated ? (EN ? ' (est.)' : '(예상)') : ''}` : '';
+      if (a || b) return [[a, b].filter(Boolean).join(' · '), earnGo];
+    }
+    if (id === 'view') {
+      const K = kr ? st(sym).krinfo?.consensus : null, V = kr ? null : analystView(sym), px0 = kr ? pq(sym)?.price : null, m = kr ? K?.target : V?.T?.mean, up = kr ? (m && px0 ? m / px0 - 1 : null) : V?.up;
+      if (m) return [`${EN ? 'Average target' : '평균 목표가'} <b>${kr ? wonPx(m) : price(m)}</b>${up != null ? ` · ${EN ? 'vs now' : '지금보다'} ${sp(up)}` : ''}`, crcl ? 'crcl:c-analyst' : 'sprice:c-sanalyst'];
+    }
+    return null;
+  }
+  const ISS_DAYS = 14;
+  function issuesOf(sym) {
+    const own = ISS_OWN[sym] || [], T = [...own, ...ISS_GEN].map(([id, ko, en, re, wide]) => ({ id, name: EN ? en : ko, re, wide, own: own.some((x) => x[0] === id), list: [] }));
+    for (const i of newsItems(sym)) {
+      if (i.kind === 'filing' || !(Date.now() - i.t < ISS_DAYS * 86400000)) continue;
+      const txt = `${i.title} ${i.ko || ''}`, hit = T.find((x) => (i.kind !== 'industry' || x.wide?.test(txt)) && x.re.test(txt));
+      if (hit) hit.list.push(i);
+    }
+    if (EN) for (const x of T) x.list.sort((a, b) => (a.lang === 'ko') - (b.lang === 'ko')); // 영어 화면에서는 영어 기사부터
+    for (const x of T) x.state = isEtf(sym) ? null : issState(x.id, sym);
+    // 그 종목만의 이슈 먼저, 그다음 기사가 많은 순서. '주가 움직임'은 맨 뒤
+    return T.filter((x) => x.list.length || (x.own && x.state) || (x.id === 'earn' && x.state)).sort((a, b) => b.own - a.own || (a.id === 'move') - (b.id === 'move') || (a.own ? 0 : b.list.length - a.list.length));
+  }
+  function renderIssues(sym = state.stock) {
+    const id = sym === 'CRCL' ? 'iss' : 'siss', el = document.getElementById('c-' + id);
+    if (!el) return;
+    const head = { title: EN ? `🔎 ${esc(NEWS_UI[sym].name)} at a glance` : `🔎 ${esc(NEWS_UI[sym].name)} 이슈 한눈에`, sub: EN ? 'Stories from the last two weeks, grouped by topic' : '최근 2주 기사를 이슈별로 묶었어요' };
+    if (!NEWS_UI[sym].getN()) { el.hidden = false; card(id, { ...head, body: `<p class="skeleton">${EN ? 'Loading…' : '불러오는 중…'}</p>` }); return; } // 종목을 바꾼 직후 앞 종목의 이슈가 남아 있지 않게
+    const L = issuesOf(sym);
+    el.hidden = !L.length;
+    if (!L.length) return;
+    const art = (i) => `<a class="iss-a" href="${safeUrl(i.url)}" target="_blank" rel="noopener"><span>${esc(ttl(i))}</span><small>${esc(i.source)} · ${dayLabel(i.t)}</small></a>`;
+    const row = (x) => `<li><div class="iss-h"><b>${x.name}</b>${x.list.length ? `<small>${EN ? `${x.list.length} ${x.list.length > 1 ? 'stories' : 'story'}` : `기사 ${x.list.length}건`}</small>` : ''}</div>
+        ${x.state ? `<button type="button" class="iss-st" data-go="${x.state[1]}"><span>${x.state[0]}</span>${chevron}</button>` : ''}
+        ${x.list[0] ? art(x.list[0]) : `<p class="iss-no">${EN ? 'No stories in the last two weeks' : '최근 2주 동안 나온 기사가 없어요'}</p>`}
+        ${x.list.length > 1 ? `${more(`${id}:${sym}:${x.id}`, EN ? `${Math.min(6, x.list.length) - 1} more` : `${Math.min(6, x.list.length) - 1}건 더 보기`)}${x.list.slice(1, 6).map(art).join('')}</details>` : ''}</li>`;
+    const top = L.slice(0, 5), rest = L.slice(5);
+    card(id, {
+      ...head,
+      body: `<ul class="iss-l" data-noi18n>${top.map(row).join('')}</ul>${rest.length ? `${more(`${id}:${sym}:rest`, EN ? `${rest.length} more topics` : `다른 이슈 ${rest.length}개 더 보기`)}<ul class="iss-l" data-noi18n>${rest.map(row).join('')}</ul></details>` : ''}
+        <p class="note" data-noi18n>${EN ? 'Grouped automatically by words in the headline, so a story can land in the wrong topic.' : '제목에 든 말로 자동으로 묶은 거라, 가끔 다른 이슈에 들어갈 수 있어요.'}</p>`,
+    });
+  }
+
   function renderNewsSummary(sym = state.stock) {
+    renderIssues(sym);
     const U = NEWS_UI[sym], N = U.getN();
     const id = U.sum.slice(2), title = EN ? 'New items · filings summary' : '새 소식 · 공시 요약';
     if (!N) { if (document.getElementById(U.sum)) card(id, { title, body: '<p class="skeleton">불러오는 중…</p>' }); return; }
@@ -6811,7 +6909,7 @@ ${what.join(' · ')}
     const indLabel = U.filters.find(([k]) => k === 'industry')?.[1] || '';
     const counts = Object.fromEntries(U.filters.map(([k]) => [k, all.filter((i) => newsMatch(i, k)).length]));
     let lastDay = '';
-    const rows = list.slice(0, 80).map((i) => {
+    const LIS = list.slice(0, 80).map((i) => {
       const dl = dayLabel(i.t);
       const head = dl !== lastDay ? `<li class="nd">${dl}</li>` : '';
       lastDay = dl;
@@ -6823,12 +6921,12 @@ ${what.join(' · ')}
         <span class="nt">${isNew ? '<i class="new">NEW</i>' : ''}${i.faa && sym === 'JOBY' ? '<i class="faa-tag">FAA</i>' : ''}${esc(ttl(i))}</span>${ttlEn(i)}
         ${i.sum ? `<span class="nsum">${esc(i.sum)}</span>` : ''}
         <span class="nm">${esc(i.source)}${timeLabel(i) ? ' · ' + timeLabel(i) : ''}</span></a></li>`;
-    }).join('');
+    }), rows = LIS.slice(0, 20).join(''), later = LIS.slice(20); // 처음엔 20건만 — 아래 카드까지 한참 내려가지 않게
     el.innerHTML = `
       <div class="nf" role="group" aria-label="뉴스 종류">${U.filters.map(([k, label]) => `<button type="button" data-nf="${k}" aria-pressed="${k === f}">${label}<small>${counts[k]}</small></button>`).join('')}</div>
       ${f === 'filing' ? `<label class="nf-opt"><input type="checkbox" id="major-only" ${state.majorOnly ? 'checked' : ''}> 주요 공시만 보기 <small>(임원 지분변동 Form 4·매도예정 144 숨김)</small></label>` : ''}
       ${indCut ? `<button type="button" class="nf-more" data-nf="industry">${EN ? `Only 4 industry stories a day are shown here · see ${indCut} more` :`여기엔 ${esc(indLabel)} 뉴스를 하루 4건만 보여요 · 나머지 ${indCut}건 보기`}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>` : ''}
-      <ul class="nl">${rows || '<li class="empty">표시할 항목이 없습니다.</li>'}</ul>
+      <ul class="nl">${rows || '<li class="empty">표시할 항목이 없습니다.</li>'}</ul>${later.length ? `${more(`nl:${sym}:${f}`, EN ? `${later.length} more` : `${later.length}건 더 보기`)}<ul class="nl">${later.join('')}</ul></details>` : ''}
       <p class="note">제목을 누르면 원문이 새 창으로 열립니다. 공시는 SEC EDGAR, 뉴스는 구글 뉴스·전문 매체 RSS에서 새로고침 때마다 받습니다. 회색 한 줄 요약은 AI가 기사 앞부분을 읽고 만든 것이라 틀릴 수 있어요.</p>`;
   }
 

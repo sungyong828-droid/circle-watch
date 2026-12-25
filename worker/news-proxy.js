@@ -169,7 +169,12 @@ const RELEVANT = {
 const FILING_PAGE_RE = /^(\d+|8-K|10-[QK]|S-\d|SC ?13[DG]|144|DEF ?14A|424B\d?)(\/A)?\s*-\s*\d{2}\/\d{2}\/\d{4}/i;
 // 해킹된 정부·대학 도메인에 올라온 주식 홍보 글(예: "(TEM) Slips 3.14% … - BPI Reversal")도 막는다
 const JUNK_SOURCE_RE = /\.(gov|edu|ac|mil)(\.[a-z]{2})?$/i;
-const cleanNews = (list, sym, rel = RELEVANT[sym]) => list.filter((n) => !JUNK_RE.test(n.title) && !JUNK_RE.test(n.source || '') && !JUNK_SOURCE_RE.test(n.source || '') && !SPAM_RE.test(n.title) && rel.test(n.title));
+// 투자 손실 소송 참가자를 모으는 법률사무소 광고(회사가 실제로 당한 소송 기사는 그대로 둔다)
+export const LAW_AD_RE = /shareholders? (alert|foundation|rights|investigation)|investor (alert|notice|deadline)|investors? (who|with|that) .{0,40}(loss|suffer|purchas)|(lost|losses|loss) (over|of|in excess of|more than|exceeding) \$|(lead plaintiff|class action|lawsuit).{0,40}(deadline|reminder|contact)|deadline.{0,40}(lead plaintiff|class action|investors)|encourages? .{0,60}(investors|shareholders|stockholders)|securities (fraud )?(class action|lawsuit|litigation)|law (firm|offices)|\b(Rosen|Pomerantz|Bragar|Levi & Korsinsky|Glancy|Kessler Topaz|Faruqi|Schall|Hagens Berman|Bronstein|Robbins (LLP|Geller)|Halper Sadeh|Kirby McInerney|Portnoy)\b/i;
+// 기사가 아니라 시세·차트·회사 소개 페이지
+export const PAGE_RE = /주가는 (얼마|어떻게)|오늘 주가는|주가, 시세|시세 및 (뉴스|차트)|[-–|] ?차트$|(Common Stock|Common Shares|Ordinary Shares|Class [A-C])$|Momentum Grade|Price Performance$|(Stock|Share) (Price|Quote)(, |s? (&|and) )(News|Quote|Chart|History)|Interactive Stock Chart|Stock \| (Price|Quote)|\([A-Z]{1,5}\d{6}[CP]\d{8}\)|^The Official Blog of|Powering global finance|Issued by Circle/i;
+const noise = (t) => LAW_AD_RE.test(t) || PAGE_RE.test(t);
+const cleanNews = (list, sym, rel = RELEVANT[sym]) => list.filter((n) => !noise(n.title) && !JUNK_RE.test(n.title) && !JUNK_RE.test(n.source || '') && !JUNK_SOURCE_RE.test(n.source || '') && !SPAM_RE.test(n.title) && rel.test(n.title));
 // 티커 형식만 맞으면 받는다(사용자가 종목을 직접 추가할 수 있게). 예: AAPL, BRK.B
 const SYM_RE = /^[A-Z]{1,5}(\.[A-Z])?$/;
 // 한국 종목: 종목코드.KS(코스피) / .KQ(코스닥) — Yahoo 표기와 같다
@@ -293,7 +298,7 @@ async function genericNewsCfg(sym) {
     en: `"${core}" OR (${sym} stock) when:30d`, enBing: [`"${core}"`, `${sym} stock`],
     bw: `"${core}" site:businesswire.com when:90d`, bwBing: [`"${core}" announces`], site: null,
     officialSource: /^(businesswire\.com|business wire|globenewswire|pr newswire)$/i,
-    officialTitle: new RegExp(`\\b${reEsc(word)}`, 'i'), officialExclude: /\b[Tt]erms\b|[Pp]rivacy/,
+    officialTitle: new RegExp(`\\b${reEsc(word)}`, 'i'), officialExclude: /\b[Tt]erms\b|[Pp]rivacy/, own: new RegExp(`^(the\\s+)?${reEsc(word)}(?![a-z])`, 'i'),
     officialStrip: new RegExp(`^${reEsc(full)},? - `), industry: null,
     relevant: new RegExp(`${reEsc(word)}|\\b${reEsc(sym)}\\b`, 'i'), company: `${full}(${sym})`,
   };
@@ -429,20 +434,23 @@ async function buildNews(sym = 'CRCL') {
   const v = (r) => (r.ok ? r.v : []);
   // 공식 발표: 회사 IR·자사 사이트·Business Wire만, 이름만 같은 다른 회사는 제외
   // 공식 발표: Nasdaq 보도자료 + 회사 IR·자사 사이트·Business Wire. 이름만 같은 다른 회사·남의 보도자료는 제외
-  const official = dedupe([...v(pr), ...v(bw), ...v(site)]
-    .filter((n) => (n.source === '보도자료' || C.officialSource.test(n.source)) && C.officialTitle.test(n.title) && !C.officialExclude.test(n.title) && !FILING_PAGE_RE.test(n.title))
+  const said = dedupe([...v(pr), ...v(bw), ...v(site)]
+    .filter((n) => !noise(n.title) && (n.source === '보도자료' || C.officialSource.test(n.source)) && C.officialTitle.test(n.title) && !C.officialExclude.test(n.title) && !FILING_PAGE_RE.test(n.title))
     .map((n) => ({ ...n, title: n.title.replace(C.officialStrip, '') }))
     .filter((n) => n.title.replace(/\s*[-|–]\s*(SpaceX|Joby Aviation|Tempus|Circle)\s*$/i, '').trim().length >= 25), 30); // "SpaceX - Launches" 같은 메뉴 페이지 제외
+  // 추가한 종목은 검색으로 찾아 남의 회사 보도자료(예: 'Aptiv, 엔비디아와 협력')가 섞인다 — 제목이 이 회사 이름으로 시작할 때만 공식 발표, 나머지는 해외 뉴스로
+  const official = C.own ? said.filter((n) => C.own.test(n.title)) : said, others = said.filter((n) => !official.includes(n)).map((n) => ({ ...n, source: n.source === '보도자료' ? '다른 회사 보도자료' : n.source }));
   const officialTitles = new Set(official.map((n) => n.title));
   return {
     at: new Date().toISOString(),
     official,
     kr: dedupe(cleanNews(v(kr), sym, C.relevant)),
-    en: dedupe(cleanNews(v(en), sym, C.relevant).filter((n) => !officialTitles.has(n.title))),
+    en: dedupe(cleanNews([...v(en), ...others], sym, C.relevant).filter((n) => !officialTitles.has(n.title))),
     company: C.company || null,
     filings: v(filings),
     crypto: crypto.ok ? crypto.v.list : [], // 업계 뉴스 — CRCL: 암호화폐 · JOBY: UAM · SPCX: 우주 · TEM: 헬스케어 AI
     industry: C.industry,
+    ...(C.own ? { own: C.own.source } : {}),
     cryptoFailed: crypto.ok ? crypto.v.failed : ['all'],
     failed: Object.entries({ kr, en, bw, site, filings, crypto, pr }).filter(([, r]) => !r.ok).map(([k]) => k),
     notes,
@@ -450,11 +458,12 @@ async function buildNews(sym = 'CRCL') {
 }
 
 // 이번에 비어 있는 항목은 마지막으로 성공한 결과로 채운다(최대 7일)
-function mergeLastGood(cur, last) {
+export function mergeLastGood(cur, last) {
   if (!last) return cur;
-  const stale = [];
+  const stale = [], own = cur.own ? new RegExp(cur.own, 'i') : null; // 예전 결과에 섞여 있던 광고·남의 회사 발표는 되살리지 않는다
   for (const k of ['official', 'kr', 'en', 'filings', 'crypto']) {
-    if (!cur[k]?.length && last[k]?.length) { cur[k] = last[k]; stale.push(k); }
+    const L = k === 'filings' ? last[k] : (last[k] || []).filter((n) => !noise(n.title || '') && (k !== 'official' || !own || own.test(n.title || '')));
+    if (!cur[k]?.length && L?.length) { cur[k] = L; stale.push(k); }
   }
   if (stale.length) cur.stale = { keys: stale, at: last.at };
   return cur;
@@ -2438,7 +2447,8 @@ export async function handleLookup(url, cache, cors, ctx) {
 // 기사 원문을 받아 AI가 한국어 한 문장으로 요약하고, 결과는 KV에 종목별로 보관한다(같은 기사는 한 번만 요약).
 // 원문을 못 받으면(유료 기사·차단) 제목만으로 짧게 풀어 쓴다. 기사 속 문장은 지시로 취급하지 않는다.
 // 기사 한 줄 요약은 양이 많아 가벼운 모델(무료 한도 하루 1만 뉴런 절약), 브리핑은 하루 몇십 번이라 정확한 모델
-const SUM_MODEL = '@cf/qwen/qwen3-30b-a3b-fp8';
+// (2026-11-20에 앞서 쓰던 qwen3-30b-a3b가 종료돼 한 달 동안 요약·번역이 조용히 멈췄다 → 종료된 모델이면 다음 모델로 넘어가게 함)
+const SUM_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 const BRIEF_MODEL = '@cf/qwen/qwen3.8-27b';
 const SUM_KEEP_DAYS = 35;
 // Workers AI 무료 한도(하루 1만 뉴런, 09:00 KST에 다시 채워짐)가 바닥나면 그날은 AI를 부르지 않는다
@@ -2460,11 +2470,27 @@ async function aiUnitsUsed() { try { const h = await caches.default.match(aiUnit
 async function addAiUnits(n) {
   try { await caches.default.put(aiUnitKey(), new Response(String((await aiUnitsUsed()) + n), { headers: { 'cache-control': 'public, max-age=90000' } })); } catch {}
 }
-async function runAI(env, model, opts) {
+const MODEL_NEXT = { [SUM_MODEL]: ['@cf/zai-org/glm-4.7-flash', BRIEF_MODEL], [BRIEF_MODEL]: [SUM_MODEL] };
+export const isModelGone = (e) => /\b5028\b|\b410\b|deprecated|no such model/i.test(String(e?.message || e));
+const goneKey = (m) => new Request(`https://budget.internal/aigone/${encodeURIComponent(m)}`);
+async function runAI(env, model, opts, units) {
+  let err;
+  for (const m of [model, ...(MODEL_NEXT[model] || [])]) {
+    if (await caches.default.match(goneKey(m)).catch(() => null)) continue;
+    try { return await runModel(env, m, opts, units); } catch (e) {
+      if (!isModelGone(e)) throw e;
+      err = e; await caches.default.put(goneKey(m), new Response('1', { headers: { 'cache-control': 'public, max-age=21600' } })).catch(() => {}); // 여섯 시간 뒤 다시 확인
+    }
+  }
+  throw err || new Error('쓸 수 있는 AI 모델이 없음(410)');
+}
+async function runModel(env, model, opts, units) {
   if (await aiOff()) throw new Error('AI 한도 소진(4006)');
   if ((await aiUnitsUsed()) >= AI_UNITS_PER_DAY) throw new Error('AI 하루 사용량 상한(4006)');
-  await addAiUnits(model === SUM_MODEL ? 1 : 3);
+  const cost = model === BRIEF_MODEL ? Math.max(3, units || 0) : units || 1;
+  await addAiUnits(cost);
   try { return await env.AI.run(model, opts); } catch (e) {
+    if (isModelGone(e)) await addAiUnits(-cost); // 종료된 모델은 쓴 양이 없다
     if (AI_OUT_RE.test(String(e?.message || e))) {
       const left = Math.max(60, Math.ceil((Date.parse(new Date().toISOString().slice(0, 10) + 'T00:00:00Z') + 86400000 - Date.now()) / 1000));
       await caches.default.put(aiOutKey(), new Response('1', { headers: { 'cache-control': `public, max-age=${left}` } })).catch(() => {});
@@ -2525,7 +2551,7 @@ async function summarizeOne(env, sym, n) {
     { role: 'user', content: `관심 종목: ${COMPANY[sym] || n.company || sym}\n출처: ${n.source}\n제목: ${n.title}\n${useBody ? `본문 앞부분:\n${body}` : '본문: (받지 못함 — 제목만 한국어로 쉽게 풀어서 한 문장으로)'}` },
   ];
   const r = await runAI(env, SUM_MODEL, { messages, max_tokens: 200, temperature: 0.2, chat_template_kwargs: { enable_thinking: false } });
-  let s = String(r?.response ?? r?.choices?.[0]?.message?.content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim().split(/\n/)[0].replace(/^(요약|한 줄 요약)\s*[:：]\s*/, '').replace(/^["'“‘「]+|["'”’」]+$/g, '').trim();
+  let s = String(aiText(r)).replace(/<think>[\s\S]*?<\/think>/g, '').trim().split(/\n/)[0].replace(/^(요약|한 줄 요약)\s*[:：]\s*/, '').replace(/^["'“‘「]+|["'”’」]+$/g, '').trim();
   if (/[぀-ヿ一-鿿]/.test(s) || s.length < 8) throw new Error('요약 품질 미달'); // 한자·가나가 섞이면 다음에 다시
   if (s.length > 110) s = s.slice(0, 108) + '…';
   return { s, b: useBody ? 1 : 0 };
@@ -2597,7 +2623,7 @@ export function parseTitleList(txt, n) {
 }
 export async function translateTitles(env, titles) {
   const user = glossHint(titles) + titles.map((t, i) => `${i + 1}. ${String(t).replace(/\s+/g, ' ')}`).join('\n');
-  const r = await runAI(env, SUM_MODEL, { messages: [{ role: 'system', content: TITLE_SYS }, { role: 'user', content: user }], max_tokens: 90 * titles.length, temperature: 0.1, chat_template_kwargs: { enable_thinking: false } });
+  const r = await runAI(env, SUM_MODEL, { messages: [{ role: 'system', content: TITLE_SYS }, { role: 'user', content: user }], max_tokens: 90 * titles.length, temperature: 0.1, chat_template_kwargs: { enable_thinking: false } }, Math.max(1, Math.ceil(titles.length / 6)));
   return parseTitleList(String(aiText(r)).replace(/<think>[\s\S]*?<\/think>/g, ''), titles.length).map((k, i) => (k && titleKoOk(titles[i], k) ? k : null));
 }
 // 기본 종목 밖(사용자가 추가한 종목) 요약은 하루 상한을 둔다 — 누가 종목을 바꿔 가며 대량으로 불러도
@@ -2618,12 +2644,12 @@ export async function summarizeMissing(env, sym, data, max = 5) {
   if (!env?.AI || !env?.SUMS || !data || (await aiOff())) return 0;
   const sums = await readSums(env, sym);
   const all = ['official', 'kr', 'en', 'crypto'].flatMap((k) => data[k] || []);
-  const tTodo = [...new Map(all.filter((n) => n.title && !KO_RE.test(n.title) && !(sums[sumKey(n.title)]?.k && titleKoOk(n.title, sums[sumKey(n.title)].k)) && (sums[sumKey(n.title)]?.tf || 0) < 3).map((n) => [sumKey(n.title), n.title])).values()].slice(0, 25);
+  const tTodo = [...new Map(all.filter((n) => n.title && !KO_RE.test(n.title) && !(sums[sumKey(n.title)]?.k && titleKoOk(n.title, sums[sumKey(n.title)].k)) && (sums[sumKey(n.title)]?.tg || 0) < 3).map((n) => [sumKey(n.title), n.title])).values()].slice(0, 25);
   let tRes = null;
-  if (tTodo.length) { try { tRes = await translateTitles(env, tTodo); } catch (e) { tRes = isAiOut(e) ? null : tTodo.map(() => null); } }
+  if (tTodo.length) { try { tRes = await translateTitles(env, tTodo); } catch (e) { tRes = isAiOut(e) || isModelGone(e) ? null : tTodo.map(() => null); } }
   const indOk = (await aiUnitsUsed()) < AI_IND_STOP;
   const todo = ['official', 'kr', 'en', 'crypto'].flatMap((k) => (data[k] || []).filter((n) => k !== 'crypto' || indOk || IND_KEEP_RE.test(n.title || '')).map((n) => ({ ...n, ...(data.company ? { company: data.company } : {}), ind: k === 'crypto' ? 1 : 0 })))
-    .filter((n) => n.title && !(sums[sumKey(n.title)]?.s) && ((sums[sumKey(n.title)]?.f || 0) < 2 || Date.now() - (sums[sumKey(n.title)]?.t || 0) > DAY_MS / 2)) // 두 번 실패한 기사도 12시간 뒤 한 번 더(한도 소진 때 실패한 것 구제)
+    .filter((n) => n.title && !(sums[sumKey(n.title)]?.s) && ((sums[sumKey(n.title)]?.g || 0) < 2 || Date.now() - (sums[sumKey(n.title)]?.t || 0) > DAY_MS / 2)) // 두 번 실패한 기사도 12시간 뒤 한 번 더(한도 소진 때 실패한 것 구제)
     .sort((a, b) => a.ind - b.ind || String(b.t).localeCompare(String(a.t))) // 회사 뉴스 먼저, 업계 뉴스는 그다음
     .filter((n, i, a) => a.findIndex((x) => sumKey(x.title) === sumKey(n.title)) === i)
     .slice(0, max);
@@ -2632,12 +2658,12 @@ export async function summarizeMissing(env, sym, data, max = 5) {
   const res = okSum ? await Promise.allSettled(todo.map((n) => summarizeOne(env, sym, n))) : [];
   const latest = await readSums(env, sym); // 그 사이 다른 요청이 쓴 값과 합친다
   const now = Date.now();
-  (tRes || []).forEach((k, i) => { const key = sumKey(tTodo[i]); latest[key] = k ? { ...(latest[key] || {}), k, t: latest[key]?.t || now } : { ...(latest[key] || {}), tf: ((latest[key]?.tf) || 0) + 1, t: latest[key]?.t || now }; });
+  (tRes || []).forEach((k, i) => { const key = sumKey(tTodo[i]); latest[key] = k ? { ...(latest[key] || {}), k, t: latest[key]?.t || now } : { ...(latest[key] || {}), tg: ((latest[key]?.tg) || 0) + 1, t: latest[key]?.t || now }; });
   res.forEach((r, i) => {
     const k = sumKey(todo[i].title);
     if (r.status === 'fulfilled' && r.value.s) latest[k] = { ...(latest[k] || {}), s: r.value.s, b: r.value.b, t: now };
-    else if (r.status === 'rejected' && isAiOut(r.reason)) return; // 한도 때문이면 실패로 세지 않는다(내일 다시)
-    else latest[k] = { ...(latest[k] || {}), f: ((latest[k]?.f) || 0) + 1, t: now };
+    else if (r.status === 'rejected' && (isAiOut(r.reason) || isModelGone(r.reason))) return; // 한도·모델 종료 때문이면 실패로 세지 않는다(내일 다시)
+    else latest[k] = { ...(latest[k] || {}), g: ((latest[k]?.g) || 0) + 1, t: now };
   });
   for (const [k, v] of Object.entries(latest)) if (now - (v.t || 0) > SUM_KEEP_DAYS * DAY_MS) delete latest[k];
   await env.SUMS.put('sums:' + sym, JSON.stringify(latest));

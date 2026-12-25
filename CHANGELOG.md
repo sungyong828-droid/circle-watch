@@ -18,6 +18,15 @@
 - 게임 아이디와 기록은 '내 아이디 관리'에서 직접 지울 수 있고, 개인정보 처리방침과 이용 안내에 게임 내용을 추가했어요 <!-- EN You can delete your game ID and data yourself under Manage my ID, and the privacy policy and terms now cover the game. -->
 - 관리자 화면에서 불편한 게임 아이디를 순위표에서 가릴 수 있게 추가 <!-- internal -->
 - 게임 악용 막기: 돌려 쓴 욕설 거르기, 순위표에서 신고(세 사람이면 자동으로 이름 가림), 같은 인터넷·브라우저의 정식 랭킹 참가 한 주 세 번, 몰릴 때 새 참가부터 멈춤, 관리자 화면에 오늘 사용량 <!-- internal -->
+- 뉴스 화면 맨 위에 '이슈 한눈에'가 생겼어요. 모든 종목의 최근 2주 기사를 실적, 계약, 규제 같은 이슈별로 묶고 지금 상태를 한 줄로 보여 줘요 <!-- EN The News tab now opens with an “at a glance” card for every stock: the last two weeks of stories grouped by topic, with a one-line status. -->
+- 영어 기사 제목의 한국어 번역과 한 줄 요약이 다시 나와요 <!-- EN Korean translations of headlines and one-line summaries are back. -->
+- 뉴스에서 소송 참가자 모집 광고와 시세 페이지를 걸러내고, 남의 회사 보도자료를 '공식 발표'에서 제외 <!-- internal -->
+- AI 모델(qwen3-30b)이 11/20 종료돼 요약·번역이 멈췄던 문제 수정, 모델이 종료되면 다음 모델로 자동 전환 <!-- internal -->
+
+## v2026.12.25-2 — 2026-12-25
+
+[이 버전 보기](https://430d3921.my-fire-portfolio.pages.dev) · 커밋 `7013f03`
+
 - 홈의 '퇴사까지'가 바로 보여요. 마지막 시세로 먼저 계산해 보여 주고, 새 시세가 오면 바꿔요 <!-- EN Road to FIRE now shows right away on the home screen, using the last prices first and updating when new ones arrive. -->
 - 종목을 6개 넘게 추가하면 일부 시세가 비어 '퇴사까지'가 계산되지 않던 문제 수정(서버가 한 번에 물어볼 수 있는 수를 넘김) <!-- internal -->
 - 아래 '지금 종목'에 CRCA를 골라도 CRCL로 나오던 표시 수정 <!-- internal -->
