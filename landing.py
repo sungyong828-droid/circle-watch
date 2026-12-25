@@ -798,7 +798,7 @@ def biz_page(B, all_biz):
     return page(B['slug'], title, desc, body, ld)
 
 # ---------------------------------------------------------------- 이용 안내·면책 · 개인정보 처리방침(앱 스토어 등록에도 쓰는 주소: /terms · /privacy)
-LEGAL_DATE = '2026-11-03'
+LEGAL_DATE = '2026-12-28'  # 게임이 들어가는 판. 실제 배포하는 날로 맞춘다
 
 
 def _legal(slug, title, desc, sections, en_note):
@@ -818,7 +818,8 @@ def _ul(items):
 def terms_page():
     return _legal('terms', '이용 안내 · 면책 고지', 'Fire Portfolio를 쓰기 전에 알아 두실 점이에요. 웹사이트와 안드로이드 앱에 똑같이 적용돼요.', [
         ('서비스 성격', _ul([
-            'Fire Portfolio는 개인이 만든 <b>무료 정보 모니터링 도구</b>예요. 금융투자업자(투자자문·투자일임·증권사)가 아니고, 주식을 사고팔 수 있는 기능도 없어요.',
+            'Fire Portfolio는 개인이 만든 <b>무료 정보 모니터링 도구</b>예요. 금융투자업자(투자자문·투자일임·증권사)가 아니고, 실제 주식을 사고팔 수 있는 기능도 없어요.',
+            '<b>파이어 생존기</b>는 가상의 돈으로 하는 무료 모의투자 게임이에요. 게임 속 자산·수익률·순위는 실제 돈이 아니고, 상금이나 현금으로 바꿀 수 있는 것도 없어요. 다른 사람을 불편하게 하는 아이디는 순위표에서 가릴 수 있어요.',
             '화면의 모든 정보·계산·AI 요약은 참고용이며 <b>투자 권유나 자문이 아니에요</b>. 투자 판단과 그 결과의 책임은 이용자 본인에게 있어요.',
             '세금·성과급·배당 계산은 단순화한 추정이라 실제 금액과 다를 수 있어요. 세무 판단은 전문가와 상의해 주세요.',
         ])),
@@ -841,13 +842,13 @@ def terms_page():
         ('서비스 변경·중단', _ul([
             '자료 제공처 사정이나 운영 사정으로 기능이 바뀌거나 멈출 수 있어요. 이 기기에 저장한 보유 정보는 백업 파일로 저장해 둘 수 있어요(설정의 백업).',
         ])),
-    ], 'Fire Portfolio is a free personal monitoring tool, not a financial advisor or broker, and offers no trading. All figures come from public sources (SEC EDGAR, Korea FSS DART, Naver Finance, Nasdaq, Yahoo Finance, Binance, DefiLlama, Circle, FINRA, US Treasury, company releases, news feeds) and may be delayed or wrong; rights remain with each provider. AI summaries may contain mistakes. Company names and logos are trademarks of their owners, used only for identification; no affiliation. Currently free with no ads.')
+    ], 'Fire Portfolio is a free personal monitoring tool, not a financial advisor or broker, and offers no real trading. FIRE Survivor is a free game with pretend money and no prizes. All figures come from public sources (SEC EDGAR, Korea FSS DART, Naver Finance, Nasdaq, Yahoo Finance, Binance, DefiLlama, Circle, FINRA, US Treasury, company releases, news feeds) and may be delayed or wrong; rights remain with each provider. AI summaries may contain mistakes. Company names and logos are trademarks of their owners, used only for identification; no affiliation. Currently free with no ads.')
 
 
 def privacy_page():
     return _legal('privacy', '개인정보 처리방침', 'Fire Portfolio(웹사이트·안드로이드 앱)가 어떤 정보를 받고, 어떤 정보는 받지 않는지 정리했어요.', [
         ('받지 않는 정보', _ul([
-            '이름·전화번호·이메일·주민등록번호·증권 계좌·비밀번호를 받지 않아요. 회원가입과 로그인이 없어요.',
+            '이름·전화번호·이메일·주민등록번호·증권 계좌·비밀번호를 받지 않아요. 대시보드에는 회원가입과 로그인이 없어요(게임 랭킹은 아래 참고).',
             '보유 종목·수량·평균 단가·매수 기록·목표 금액·메모·관심 종목은 <b>이 기기(브라우저·앱) 안에만</b> 저장되고 서버로 보내지 않아요. 증권 앱 캡처와 CSV 파일도 기기 안에서만 읽어요.',
         ])),
         ('자동으로 받는 익명 정보', _ul([
@@ -860,17 +861,21 @@ def privacy_page():
             '문의·개선 제안: 적은 내용과 (원하는 경우) 연락처.',
             '실적 예측 투표: 투표한 선택과 무작위 기기 ID.',
             '다른 기기로 옮기기: 암호화한 내 설정을 10분 동안만 보관하고, 받으면 바로 지워요.',
+            '파이어 생존기 랭킹(직접 참가할 때만): 정한 아이디, 게임 속 자산·거래·달력 기록, 만든 때와 마지막 접속 날짜, 원래 값으로 되돌릴 수 없게 바꾼 되찾기 코드와 로그인 표. 아이디·칭호·수익률·총자산은 순위표에서 <b>모두에게 보여요</b>. 혼자 할 때의 기록은 기기 안에만 저장돼요.',
+            '게임 아이디를 너무 많이 만들지 못하게 IP를 그날만 쓰는 비밀값과 섞은 해시로 세요. 원래 IP는 저장하지 않아요. 로그인을 유지하려고 게임에서만 쓰는 쿠키 2개를 써요(최대 400일).',
         ])),
         ('보관·처리 위탁', _ul([
             '정보는 Cloudflare(미국) 서버에 저장되고 처리돼요. 방문 기록은 통계용으로 보관하며, 삭제를 원하면 문의 페이지로 요청해 주세요.',
+            '게임 아이디와 기록은 직접 지울 때까지 보관하고, 1년 넘게 접속하지 않으면 다음 시즌이 시작될 때 지워요.',
             '받은 정보를 팔거나 광고 목적으로 다른 회사에 넘기지 않아요.',
         ])),
         ('이용자의 권리', _ul([
             '기기에 저장된 정보는 설정에서 지우거나, 브라우저·앱 데이터를 지우면 바로 사라져요.',
             '알림은 🔔 알림함에서 언제든 끌 수 있어요.',
+            '게임 아이디와 기록은 게임의 랭킹 → 내 아이디 관리 → 아이디와 기록 지우기에서 바로 지울 수 있어요.',
             '그 밖의 확인·삭제 요청과 문의는 <a href="feedback">문의 페이지</a>로 보내 주세요.',
         ])),
-    ], 'We do not collect names, contacts, accounts or passwords, and there is no sign-up. Holdings, watchlists and notes stay on your device only. We record anonymous visit statistics (random device ID, date, referrer, country, device type, language, salted IP hash), anonymous feature usage and errors, and newly added ticker names for popularity rankings. Push notifications store the browser push endpoint, target prices and tickers you chose (deleted after 90 days of inactivity or when turned off). Data is processed on Cloudflare; it is never sold. Contact us via the feedback page.')
+    ], 'We do not collect names, contacts, accounts or passwords, and the dashboard needs no sign-up. Holdings, watchlists and notes stay on your device only. We record anonymous visit statistics (random device ID, date, referrer, country, device type, language, salted IP hash), anonymous feature usage and errors, and newly added ticker names for popularity rankings. Push notifications store the browser push endpoint, target prices and tickers you chose (deleted after 90 days of inactivity or when turned off). If you join the FIRE Survivor game ranking, we store the ID you choose, your in-game assets, trades and calendar, creation and last-visit dates, and one-way hashes of your recovery code and login token; your ID, title, return and total assets are public in the ranking. IPs are only counted as a hash salted with a daily secret, and two game-only cookies keep you signed in (up to 400 days). You can delete your ID and data anytime in the game (Ranking > Manage my ID); IDs unused for over a year are deleted when the next season starts. Data is processed on Cloudflare; it is never sold. Contact us via the feedback page.')
 
 
 def build(dist):

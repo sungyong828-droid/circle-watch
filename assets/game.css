@@ -382,3 +382,4 @@ input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border-radius
 .cl-due { font-size: 16px; line-height: 1.5; text-wrap: pretty; }
 .cl-pick[aria-pressed="true"] { box-shadow: 0 0 0 2.5px var(--ink); background: #fff3cf; border-radius: 14px; padding-inline: 10px; }
 .cl-home { border: 0; width: 100%; text-align: left; display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 12px; align-items: center; background: #ffe1df; cursor: pointer; } .cl-home .cl-i { width: 30px; height: 30px; } .cl-home b, .cl-home small { display: block; } .cl-home small { font-size: 15px; color: var(--mid); }
+.note a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; text-decoration: underline; text-underline-offset: 3px; }

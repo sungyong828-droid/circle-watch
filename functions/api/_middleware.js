@@ -20,7 +20,7 @@ function tooMany(ip) {
 
 export async function onRequest({ request, next, waitUntil }) {
   // 쓰기(POST)는 고객 문의·실적 예측 투표·기기 옮기기·폰 알림 구독·게임 아이디와 주문만 허용한다
-  const isPost = ['/api/feedback', '/api/vote', '/api/move', '/api/push', '/api/game/join', '/api/game/login', '/api/game/logout', '/api/game/code', '/api/game/order', '/api/game/event'].includes(new URL(request.url).pathname);
+  const isPost = ['/api/feedback', '/api/vote', '/api/move', '/api/push', '/api/game/join', '/api/game/login', '/api/game/logout', '/api/game/code', '/api/game/order', '/api/game/event', '/api/game/delete'].includes(new URL(request.url).pathname);
   if (!(request.method === 'GET' || request.method === 'HEAD' || (request.method === 'POST' && isPost))) {
     return new Response('Method Not Allowed', { status: 405, headers: { allow: isPost ? 'GET, POST' : 'GET, HEAD' } });
   }

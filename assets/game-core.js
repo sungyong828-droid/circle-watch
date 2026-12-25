@@ -170,8 +170,8 @@ export function restore(raw, cfg = CONFIG) {
   }
   const log = (Array.isArray(d.log) ? d.log : []).slice(0, 50).filter((r) => r && n(r.t) && ['buy', 'sell', 'pay', 'bill'].includes(r.k) && n(r.a))
     .map((r) => ({ t: r.t, k: r.k, a: r.a, ...(r.k === 'pay' ? {} : r.k === 'bill' ? { e: ['rent', 'friend', 'mom', 'boss'].includes(r.e) ? r.e : 'rent' } : { s: symOk(r.s) ? r.s : '', n: typeof r.n === 'string' ? r.n.slice(0, 60) : '', q: n(r.q) ? r.q : 0, p: n(r.p) ? r.p : 0, f: n(r.f) ? r.f : 0, ...(isNum(r.g) ? { g: r.g } : {}) }) }));
-  const life = restoreLife(d.life);
-  return { v: 1, cash: Math.round(d.cash), units: d.units, pos, log, paidIn: d.paidIn, born: n(d.born) ? d.born : Date.now(), ...(d.units === 0 ? { nv: d.nv } : {}), ...(life ? { life } : {}) };
+  const life = restoreLife(d.life), od = d.od && /^\d{4}-\d{2}-\d{2}$/.test(d.od.d) && Number.isInteger(d.od.n) && d.od.n > 0 ? { od: { d: d.od.d, n: d.od.n } } : {};
+  return { v: 1, cash: Math.round(d.cash), units: d.units, pos, log, paidIn: d.paidIn, born: n(d.born) ? d.born : Date.now(), ...(d.units === 0 ? { nv: d.nv } : {}), ...(life ? { life } : {}), ...od };
 }
 
 // 달력 기록(규칙은 game-life.js)

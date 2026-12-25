@@ -178,3 +178,6 @@ em.nb0 { color: var(--muted); }
   .adm-co { font-size: 12px; } .adm-co td { min-width: 34px; } .adm-co th { font-size: 11px; }
   .adm-pages td .ev-ok { display: table; margin: 2px 0 0; }
 }
+/* 게임 아이디 */
+#adm-game .adm-list { margin-top: 10px; } #adm-game .adm-list li { display: flex; min-height: 44px; } #adm-game .adm-list li span { flex: 1; min-width: 0; white-space: normal; } #adm-game .adm-list li b { display: block; text-align: left; } #adm-game .adm-list li button { flex: none; }
+#adm-game .adm-row + .adm-dim { margin-top: 10px; } #adm-game-q { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--ink); font-size: 16px; }

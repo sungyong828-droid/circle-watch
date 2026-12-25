@@ -17,7 +17,7 @@ const KO = {
   short: '현금이 모자라다. 주식을 팔아야 하나…', enough: '현금으로 낼 수 있잖아? 주식은 아껴두자.', nothing: '팔 주식이 하나도 없다…', pick: '어떤 주식을 팔까요?', need: '모자란 돈 {w}', get: '{q} 팔면 {w}', getAll: '전부 팔아도 {w}', noPrice: '가격을 받는 중이에요', shut: '{m}이 닫혀 있어요 · {t}에 열려요', sellGo: '이만큼 팔아서 내기', sellMore: '전부 팔고 더 고르기', back: '돌아가기', wait: '잠시만요…',
   filled: '{n} {q}가 {p}에 바로 체결됐어요.', cry: '내일 오르면 울 거다.', more: '아직 {w}이 모자라요. 더 팔 주식을 골라 주세요.', paid: ['제때 냈네요. 고마워요.', '역시 너밖에 없다!'], refused: '기다려 줄 수 없어요. 빨간딱지 붙이고 갑니다.', drop: '{x} 평판이 20 떨어졌어요.', low: '평판이 계속 낮아서 빨간딱지가 한 장 붙었어요.',
   payIn: '월급 {w}이 들어왔다! 어디에 투자할까?', payIns: '안 보는 동안 월급이 {n}번, 모두 {w} 들어왔어요.', autoPaid: '기한이 지나서 {x}: 현금으로 저절로 냈어요.', autoTag: '기한까지 {x} 돈이 없어서 빨간딱지가 붙었어요.', autoRep: '기한까지 {x} 돈이 없어서 평판이 20 떨어졌어요.',
-  bust: '빨간딱지 세 장, 파산이에요. 다음 아이디는 재도전 리그에서 시작해요.', bustT: '파산한 자유인', bustH: '빨간딱지 세 장, 파산!', bustB: ['이 아이디로는 더 거래할 수 없고, 순위표에서도 빠져요.', '새 아이디를 만들면 1억원으로 재도전 리그에서 다시 겨뤄요.'], again: '{n}번째 시도 시작하기', skip: '다음 일정으로', skipB: '테스트 사이트에만 있어요. 내 달력만 앞으로 넘기고, 장과 가격은 그대로예요.',
+  bust: '빨간딱지 세 장, 파산이에요. 다음 시도는 재도전 리그에서 시작해요.', bustT: '파산한 자유인', bustH: '빨간딱지 세 장, 파산!', bustB: ['아이디와 되찾기 코드는 그대로 써요.', '1억원에서 새로 시작하고, 재도전 리그에서 겨뤄요.', '지금까지의 주식과 거래 기록은 사라져요.'], again: '{n}번째 시도 시작하기', skip: '다음 일정으로', skipB: '테스트 사이트에만 있어요. 내 달력만 앞으로 넘기고, 장과 가격은 그대로예요.',
   fail: '달력을 불러오지 못했어요.', reload: '다시 불러오기', load: '달력을 불러오는 중이에요…', oops: '서버와 연결하지 못했어요. 잠시 뒤 다시 해 주세요.', gone: '이미 끝난 일이에요.',
   ev: { rent: ['집주인', '월세·생활비'], friend: ['대학 동기', '동기 결혼식', '나 결혼해! 올 거지? 축의금은 10만원이면 돼.', '동기가 단체방에서 조용히 나갔어요.'], mom: ['엄마', '아빠 생신', '얘, 이번 주 아빠 생신인 거 안 잊었지? 다 같이 밥 먹자.', '가족 단체방이 조용해졌어요.'], boss: ['부장님', '회식비 정산', '어제 회식비 1인당 5만원씩 보내요. 나만 안 낸 줄 알았네, 허허.', '부장님이 엑셀에 이름을 적어뒀어요.'], pay: '월급' },
   rent: ['새해 복 많이 받아요! 그런데 월세는 오늘까지인 거 알죠?', '한 달이 참 빨라요. 월세 부탁해요.', '이번 달도 잘 부탁해요.', '시즌 마지막 월세예요. 수고 많았어요!'],
@@ -32,7 +32,7 @@ const EN = {
   short: 'Not enough cash. Do I have to sell something…', enough: 'I can pay that in cash. Let’s keep the stocks.', nothing: 'I don’t have a single stock to sell…', pick: 'Which stock do you want to sell?', need: 'You’re short {w}', get: 'Sell {q} for {w}', getAll: 'Sell all for {w}', noPrice: 'Getting the price', shut: '{m} is closed · opens {t}', sellGo: 'Sell this much and pay', sellMore: 'Sell all, then pick more', back: 'Back', wait: 'One moment…',
   filled: 'Sold {q} of {n} at {p}.', cry: 'If it goes up tomorrow, I’ll cry.', more: 'You’re still {w} short. Pick another stock to sell.', paid: ['Right on time. Thank you.', 'I knew I could count on you!'], refused: 'I can’t wait any longer. Here’s your red tag.', drop: '{x} You lost 20 reputation.', low: 'Your reputation stayed low, so you got a red tag.',
   payIn: 'My {w} paycheck is in! What should I buy?', payIns: 'While you were away you got paid {n} times, {w} in total.', autoPaid: 'Past the deadline: {x} was paid from your cash.', autoTag: 'You couldn’t cover {x} in time, so you got a red tag.', autoRep: 'You couldn’t cover {x} in time, so you lost 20 reputation.',
-  bust: 'Three red tags. You’re bankrupt. Your next ID starts in the comeback league.', bustT: 'Bankrupt but Free', bustH: 'Three red tags. Bankrupt!', bustB: ['This ID can’t trade anymore and leaves the ranking.', 'Make a new ID to start over with ₩100M in the comeback league.'], again: 'Start attempt {n}', skip: 'Skip to the next event', skipB: 'Test site only. It moves your calendar forward. Markets and prices stay the same.',
+  bust: 'Three red tags. You’re bankrupt. Your next attempt starts in the comeback league.', bustT: 'Bankrupt but Free', bustH: 'Three red tags. Bankrupt!', bustB: ['You keep your ID and recovery code.', 'You start over with ₩100M in the comeback league.', 'Your current stocks and trade history will be gone.'], again: 'Start attempt {n}', skip: 'Skip to the next event', skipB: 'Test site only. It moves your calendar forward. Markets and prices stay the same.',
   fail: 'Couldn’t load the calendar.', reload: 'Reload', load: 'Loading the calendar…', oops: 'Couldn’t reach the server. Try again shortly.', gone: 'That’s already settled.',
   ev: { rent: ['Landlord', 'Rent & living costs'], friend: ['College friend', 'A friend’s wedding', 'I’m getting married! You’re coming, right? ₩100K is plenty for the gift.', 'Your friend quietly left the group chat.'], mom: ['Mom', 'Dad’s birthday', 'You didn’t forget Dad’s birthday this week, did you? Let’s all have dinner.', 'The family group chat went quiet.'], boss: ['Boss', 'Team dinner bill', 'Yesterday’s dinner was ₩50K each. I thought I was the only one who hadn’t paid, haha.', 'Your boss wrote your name down in a spreadsheet.'], pay: 'Payday' },
   rent: ['Happy New Year! You do know rent is due today, right?', 'A month flies by. Rent, please.', 'Counting on you again this month.', 'Last rent of the season. Well done!'],
@@ -144,6 +144,7 @@ export default function calendar({ e, btn, put, say, ask, acc, G, on, quotes, fx
     changed(r);
     if (body.how === 'next') { if (r.ok) { data = null; got = 0; await load(true); reset(); if (shown()) { paint(); hello(); } if (!news(r.news)) hello(); } else say('guide', w.oops); return; }
     if (!r.ok) { if (r.why === 'gone') { sellId = ''; got = 0; load(true); } if (shown()) paint(); say('guide', r.why === 'gone' ? w.gone : r.why === 'short' ? w.short : r.why === 'enough' ? w.enough : D().block[r.why] ? T('block.' + r.why, { m: T(body.sym && marketOf(body.sym) === 'KR' ? 'kr' : 'us') }) : w.oops); mood('worry', 1800); return; }
+    if (body.how === 'again') { data = null; month = ''; go('home'); return; }
     if (r.n && data) data.n[id] = r.n;
     sellId = r.more ? id : ''; sellSym = '';
     if (r.bust) { go('home'); return; }
@@ -169,7 +170,7 @@ export default function calendar({ e, btn, put, say, ask, acc, G, on, quotes, fx
   }
   /** 파산 화면 */
   function bustCard() {
-    const w = W(), b = btn(f(w.again, { n: (acc.me?.tries || 1) + 1 }), () => open('join'), 'go');
+    const w = W(), b = btn(f(w.again, { n: (acc.me?.tries || 1) + 1 }), () => act({ how: 'again' }, b), 'go');
     return e('div', { class: 'card acc' }, e('h2', {}, w.bustH), e('ul', {}, w.bustB.map((x) => e('li', {}, x))), b);
   }
   return {

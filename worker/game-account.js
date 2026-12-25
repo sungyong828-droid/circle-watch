@@ -10,9 +10,13 @@ import { roll } from './game-rank.js';
 
 export const MAX_POS = 30; // 한 사람이 가질 수 있는 종목 수(저장 크기와 가격 요청 수를 묶어 둔다)
 export const JOIN_PER_IP = 20; // 같은 인터넷에서 하루에 새로 만들 수 있는 아이디 수(회사·통신사 공용 주소를 생각해 넉넉히)
+export const JOIN_PER_DAY = 3000; // 사이트 전체에서 하루에 새로 만들 수 있는 아이디 수(저장소 무료 한도 보호)
+export const ORDERS_PER_DAY = 300; // 한 사람이 하루에 체결할 수 있는 횟수(자동 프로그램이 저장소 쓰기 한도를 다 쓰지 못하게)
 const DEVICES = 5, DONE = 12;
 const NICK = /^[가-힣a-zA-Z0-9]{2,10}$/, OID = /^[a-z0-9]{16,40}$/, TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const STAFF = /^(admin|administrator|operator|official|fireportfolio|운영자|운영진|관리자|공식|파이어포트폴리오)\d*$/; // 운영자로 보이는 아이디
+// 모두에게 보이는 이름이라 뻔한 욕설과 전화번호처럼 보이는 숫자는 처음부터 막는다. 돌려 쓴 말까지 다 막을 수는 없어서 나머지는 관리자 화면에서 가린다
+const RUDE = /씨발|(?<!출)시발(?!점|역|자)|씨팔|병신|개새끼|좆|창녀|느금|엠창|섹스|fuck|bitch|cunt|nigg|faggot|porn/i, PHONE = /\d{7}/;
 
 export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, nick TEXT NOT NULL, nkey TEXT NOT NULL UNIQUE, code TEXT NOT NULL UNIQUE, league INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 1, base REAL NOT NULL DEFAULT 1000, state TEXT NOT NULL, done TEXT NOT NULL DEFAULT '[]', ver INTEGER NOT NULL DEFAULT 1, born INTEGER NOT NULL, seen TEXT NOT NULL)`,
@@ -56,6 +60,8 @@ async function codeHash(c) {
 export function nickProblem(v) {
   if (typeof v !== 'string' || !/^[가-힣a-zA-Z0-9]*$/.test(v)) return 'chars';
   if (!NICK.test(v)) return 'short';
+  if (RUDE.test(v)) return 'rude';
+  if (PHONE.test(v)) return 'phone';
   return STAFF.test(v.toLowerCase()) ? 'staff' : null;
 }
 const dayOf = kstDay;
@@ -82,6 +88,7 @@ export async function join(db, { nick, ip, had = 0, now, bulk }) {
     const day = dayOf(now), iph = await ipKey(db, ip, day);
     const used = await db.prepare('SELECT n FROM joins WHERE day = ?1 AND iph = ?2').bind(day, iph).first();
     if ((used?.n || 0) >= JOIN_PER_IP) return { ok: false, why: 'joins' };
+    if (((await db.prepare('SELECT SUM(n) AS n FROM joins WHERE day = ?1').bind(day).first())?.n || 0) >= JOIN_PER_DAY) return { ok: false, why: 'full' };
     const id = b64(rand(12)), code = newCode(), { token, tok } = await newToken(), state = { ...C.newGame(C.CONFIG, now), life: newLife(day) }, league = had > 0 ? 1 : 0;
     try {
       await db.batch([ // 하나라도 안 되면 모두 취소된다
@@ -164,6 +171,19 @@ export async function recode(db, { token }) {
   return { ok: true, code };
 }
 
+/** 아이디와 기록을 모두 지운다. 실수로 누르지 않게 아이디를 직접 적어야 한다. 순위표와 지난 시즌 기록에서도 이름을 뺀다 */
+export async function remove(db, { token, body }) {
+  const r = await who(db, token);
+  if (!r) return OUT;
+  if (typeof body?.nick !== 'string' || body.nick.normalize('NFC').trim() !== r.nick) return { ok: false, why: 'mismatch' };
+  await db.batch([
+    db.prepare('DELETE FROM sessions WHERE pid = ?1').bind(r.id),
+    db.prepare('DELETE FROM players WHERE id = ?1').bind(r.id),
+    db.prepare("UPDATE boards SET at = CASE WHEN k = 'now' THEN at + 1 ELSE at END, data = replace(data, ?1, '[\"\",') WHERE k = 'now' OR k GLOB 's[0-9]*'").bind(`["${r.nick}",`), // 아이디는 한글·영문·숫자뿐이라 그대로 찾아도 된다. at을 바꿔서 순위표를 기억해 둔 곳들도 1분 안에 새로 읽게 한다
+  ]);
+  return { ok: true };
+}
+
 // ---------------------------------------------------------------- 체결
 /** body = { oid, side: 'buy'|'sell', sym, amount(살 때 원) | ratio(팔 때 0~1) }. quotesFor(syms) → { q, fx } */
 export async function order(db, { token, body, now, quotesFor, bulk }) {
@@ -179,7 +199,8 @@ export async function order(db, { token, body, now, quotesFor, bulk }) {
     if (!state) return { ok: false, why: 'fail' };
     if (before) return { ok: true, again: true, r: before.r, me: view(r, state) }; // 같은 주문이 두 번 오면 처음 결과만 돌려준다
     if (lifeOf(state).bust) return { ok: false, why: 'bust', me: view(r, state) };
-    const mk = marketOf(sym);
+    const mk = marketOf(sym), day = dayOf(now()), od = state.od?.d === day ? state.od.n : 0;
+    if (od >= ORDERS_PER_DAY) return { ok: false, why: 'daily', me: view(r, state) };
     if (!session(mk, now()).open) return { ok: false, why: 'closed', me: view(r, state) };
     if (side === 'buy' && !state.pos[sym] && Object.keys(state.pos).length >= MAX_POS) return { ok: false, why: 'many', me: view(r, state) };
     if (!quote) {
@@ -190,6 +211,7 @@ export async function order(db, { token, body, now, quotesFor, bulk }) {
     const t = now(), a = { sym, quote, fx, clock: { now: t, open: session(mk, t).open } };
     const x = side === 'buy' ? C.buy(state, { ...a, name: quote.name || sym, amount }) : C.sell(state, { ...a, ratio });
     if (!x.ok) return { ok: false, why: x.why, q: quote, fx, me: view(r, state) };
+    x.state.od = { d: day, n: od + 1 };
     const out = side === 'buy' ? { side, amount, qty: x.qty, fee: x.fee, price: x.price } : { side, gross: x.gross, qty: x.qty, fee: x.fee, gain: x.gain, price: x.price };
     const w = await db.prepare('UPDATE players SET state = ?1, done = ?2, ver = ver + 1 WHERE id = ?3 AND ver = ?4')
       .bind(JSON.stringify(x.state), JSON.stringify([{ o: oid, r: out }, ...done].slice(0, DONE)), r.id, r.ver).run();
@@ -201,10 +223,10 @@ export async function order(db, { token, body, now, quotesFor, bulk }) {
 }
 
 // ---------------------------------------------------------------- 달력의 할 일
-/** body = { how: 'pay'|'sell'|'no'|'next', id, sym(sell), oid(sell) }. lab: 테스트 사이트에서만 '다음 일정으로' */
+/** body = { how: 'pay'|'sell'|'no'|'again'|'next', id, sym(sell), oid(sell) }. lab: 테스트 사이트에서만 '다음 일정으로' */
 export async function event(db, { token, body, now, quotesFor, bulk, lab = false }) {
   const { how, id, sym, oid } = body || {}, x = parse(typeof id === 'string' ? id : '');
-  if (!['pay', 'sell', 'no', 'next'].includes(how) || (['pay', 'sell', 'no'].includes(how) && !x) || (how === 'next' && !lab)) return { ok: false, why: 'fail' };
+  if (!['pay', 'sell', 'no', 'again', 'next'].includes(how) || (['pay', 'sell', 'no'].includes(how) && !x) || (how === 'next' && !lab)) return { ok: false, why: 'fail' };
   if (how === 'sell' && (!C.symOk(sym) || typeof oid !== 'string' || !OID.test(oid))) return { ok: false, why: 'symbol' };
   if (TOKEN.test(token || '') && !(await using(db, () => roll(db, now(), bulk)))) return { ok: false, why: 'busy' };
   let r = await who(db, token);
@@ -215,7 +237,11 @@ export async function event(db, { token, body, now, quotesFor, bulk, lab = false
     if (!state) return { ok: false, why: 'fail' };
     const L = lifeOf(state), save = async (s, d = done) => (await db.prepare('UPDATE players SET state = ?1, done = ?2, ver = ver + 1 WHERE id = ?3 AND ver = ?4').bind(JSON.stringify(s), JSON.stringify(d.slice(0, DONE)), r.id, r.ver).run()).meta.changes === 1;
     const no = (why, more = {}) => ({ ok: false, why, ...more, me: view(r, state), news: f.news });
-    if (how === 'next') {
+    if (how === 'again') { // 파산한 사람만: 같은 아이디로 재도전 리그에서 1억원부터
+      if (!L.bust) return no('gone');
+      const t = now(), s = { ...C.newGame(C.CONFIG, t), ...(state.od ? { od: state.od } : {}), life: { ...newLife(kstDay(clockOf(state, t))), ...(L.ahead ? { ahead: L.ahead } : {}) } }, base = C.CONFIG.nav0;
+      if ((await db.prepare("UPDATE players SET state = ?1, done = '[]', league = 1, tries = tries + 1, base = ?2, ver = ver + 1 WHERE id = ?3 AND ver = ?4").bind(JSON.stringify(s), base, r.id, r.ver).run()).meta.changes === 1) return { ok: true, me: view({ ...r, league: 1, tries: (r.tries || 1) + 1, base }, s) };
+    } else if (how === 'next') {
       if (L.bust) return no('bust');
       const t = now(), go = await using(db, () => nextAt(db, state, t, { untils: L.todo.map((v) => until(parse(v).d)), fixed })), s = { ...state, life: { ...L, ahead: Math.round((L.ahead || 0) + go - clockOf(state, t) + 60e3) } };
       if (await save(s)) return me(db, { token, now: t, bulk });

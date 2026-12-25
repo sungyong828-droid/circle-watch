@@ -12,9 +12,11 @@ export const everyMs = (n, open) => Math.max((open ? 10 : 30) * MIN, n * 300);
 /** 방금 참가해 아직 순위에 없는 사람이 볼 때는 일찍. 누가 없는 아이디로 계속 불러도 하루에 읽는 줄 수는 약 170만(무료 한도 500만)을 넘지 않는다 */
 export const soonMs = (n) => Math.max(15e3, n * 100);
 
+export const BOARD_MAX = 10000; // 리그마다 순위표에 올리는 사람 수. 4만 명을 한 덩어리로 저장하면 저장 크기(2MB)와 서버 계산 시간(10ms) 한도에 걸린다
+export const KEEP_DAYS = 365; // 이만큼 접속하지 않은 아이디는 시즌이 바뀔 때 지운다(개인정보 처리방침에 적은 기간)
 // 총자산 = 현금 + 수량 × 원화 가격, 화면(C.total)처럼 원 단위로 반올림(?1 = { 종목: 원화 가격 }, 없으면 마지막으로 알던 가격)
 const TOTAL = `ROUND(json_extract(p.state,'$.cash') + COALESCE((SELECT SUM(json_extract(j.value,'$.q') * COALESCE(json_extract(?1,'$."'||j.key||'"'), json_extract(j.value,'$.last'))) FROM json_each(p.state,'$.pos') j), 0))`;
-const side = (l) => `json(COALESCE((SELECT json_group_array(json_array(nick, r, t, tries)) FROM (SELECT * FROM v WHERE league = ${l} ORDER BY r DESC, born LIMIT 20000)), '[]'))`;
+const side = (l) => `json(COALESCE((SELECT json_group_array(json_array(nick, r, t, tries)) FROM (SELECT * FROM v WHERE league = ${l} ORDER BY r DESC, born LIMIT ${BOARD_MAX})), '[]'))`;
 // 파산한 사람은 빼고, 가진 것을 모두 내서 좌수가 0인 사람은 기억해 둔 기준가로 센다
 const BOARD = `WITH a AS MATERIALIZED (SELECT p.nick, p.league, p.tries, p.born, p.base, json_extract(p.state,'$.units') AS u, COALESCE(json_extract(p.state,'$.nv'), 0) AS nv, ${TOTAL} AS t0 FROM players p WHERE COALESCE(json_extract(p.state,'$.life.bust'), 0) = 0),
   v AS MATERIALIZED (SELECT nick, league, tries, born, CAST(t0 AS INTEGER) AS t, ROUND((CASE WHEN u > 0 THEN t0 / u ELSE nv END) / base - 1, 4) AS r FROM a)
@@ -44,6 +46,7 @@ async function prices(db, now, bulk) {
   return JSON.stringify(won);
 }
 
+const dayAgo = (now, n) => new Date(now + 9 * 3600e3 - n * 864e5).toISOString().slice(0, 10);
 const doneSeason = new WeakMap(); // 저장소마다: 이 실행 공간이 확인을 끝낸 시즌
 /** 시즌이 바뀌었으면: 지난 시즌 순위를 확정해 남기고, 모두의 기준가를 지금으로 맞춘다. 주문·가입 전에도 부른다. 다른 곳이 처리 중이면 false */
 export async function roll(db, now, bulk) {
@@ -57,7 +60,9 @@ export async function roll(db, now, bulk) {
     if (!again) await put(db, 'season', S, '').run();
     else if (again.at < S) {
       const won = await prices(db, now, bulk);
-      await db.batch([db.prepare(BOARD).bind(won, now, again.at, 's' + again.at), db.prepare(REBASE).bind(won), put(db, 'season', S, ''), db.prepare(BOARD).bind(won, now, S, 'now')]); // 모두 되거나 모두 안 되거나
+      await db.batch([db.prepare(BOARD).bind(won, now, again.at, 's' + again.at), db.prepare(REBASE).bind(won), put(db, 'season', S, ''),
+        db.prepare('DELETE FROM sessions WHERE pid IN (SELECT id FROM players WHERE seen < ?1)').bind(dayAgo(now, KEEP_DAYS)), db.prepare('DELETE FROM players WHERE seen < ?1').bind(dayAgo(now, KEEP_DAYS)), db.prepare('DELETE FROM boards WHERE k = ?1').bind('s' + (S - 5)),
+        db.prepare(BOARD).bind(won, now, S, 'now')]); // 모두 되거나 모두 안 되거나
     }
     doneSeason.set(db, S);
   } finally { await unlock(db); }
@@ -75,6 +80,8 @@ async function board(db, now, fresh) {
   if (m && !fresh && now - m.seen < MIN) return m.b;
   const r = await db.prepare("SELECT at, CASE WHEN at = ?1 THEN NULL ELSE data END AS data FROM boards WHERE k = 'now'").bind(m?.b?.at || 0).first();
   const b = !r ? null : r.data == null ? m.b : JSON.parse(r.data);
+  const hid = new Set(JSON.parse((await row(db, 'hid'))?.data || '[]')); // 관리자가 가린 아이디
+  if (b) b.hid = hid;
   memo.set(db, { seen: now, b });
   return b;
 }
@@ -95,5 +102,16 @@ export async function rank(db, { nick, now, bulk, later }) {
   if (!b) return { at: now, season: seasonOf(now), n: [0, 0], top: [[], []], me: null };
   const f = nick ? find(b, nick) : null, out = { at: b.at, season: b.season, n: b.l.map((L) => L.length), top: b.l.map((L) => placed(L.slice(0, 10))), me: null };
   if (f) { const L = b.l[f.l], from = Math.max(0, f.i - 2), first = L.findIndex((x) => x[1] === L[f.i][1]); const base = placed(L.slice(0, f.i + 3)); out.me = { league: f.l, n: first + 1, i: f.i, near: base.slice(from), from }; }
+  const veil = (x) => (b.hid?.has(x[1]) && x[1] !== nick ? [x[0], '', ...x.slice(2)] : x); // 가린 아이디는 이름 없이 순위만 보낸다(본인에게는 그대로)
+  out.top = out.top.map((L) => L.map(veil)); if (out.me) out.me.near = out.me.near.map(veil);
   return out;
+}
+
+/** 관리자 화면: 새로 만든 순서대로(또는 찾은) 아이디와 가렸는지 */
+export async function admin(db, { find: q = '', hide = null, on = false }) {
+  let hid = JSON.parse((await row(db, 'hid'))?.data || '[]');
+  if (hide) { hid = [...new Set(on ? [...hid, hide] : hid.filter((x) => x !== hide))].slice(-2000); await put(db, 'hid', 0, JSON.stringify(hid)).run(); memo.delete(db); }
+  const H = new Set(hid), key = q.toLowerCase(), L = (await db.prepare('SELECT nick, league, tries, born, seen FROM players WHERE ?1 = \'\' OR instr(nkey, ?1) > 0 ORDER BY born DESC LIMIT 50').bind(key).all()).results;
+  const n = await db.prepare('SELECT COUNT(*) AS n FROM players').first();
+  return { n: n?.n || 0, hidden: hid, list: L.map((x) => ({ ...x, hidden: H.has(x.nick) })) };
 }

@@ -14,7 +14,9 @@
 - 홈의 '퇴사까지·배당금·세금' 아래에 게임 입구 추가: 하던 기록이 있으면 내 칭호와 수익률이 보이고, '홈 화면 편집'에서 옮기거나 숨길 수 있어요 <!-- EN Added a game shortcut on Home below FIRE · Dividends · Tax. If you have a saved game it shows your title and return. Move or hide it in Customize Home. -->
 - 새 화면 '파이어 생존기'(/game): 가상의 1억원으로 실제 미국·한국 주식과 ETF를 사고팔아 20억원을 모으는 모의투자 게임. 총자산에 따라 칭호·옷·장소가 바뀌어요. 혼자 하면 기록은 휴대폰 브라우저에만 저장돼요 <!-- EN New: 'FIRE Survivor' (/game), a pretend trading game. Start with a pretend ₩100M, trade real US and Korean stocks and ETFs, and aim for ₩2B. Your title, outfit and scene change with your total assets. Solo progress is saved only in your browser. -->
 - 파이어 생존기 랭킹: 이메일·비밀번호 없이 아이디만 정하면 모두 1억원에서 시작해 시즌 수익률로 겨뤄요. 되찾기 코드를 적어 두면 다른 휴대폰에서도 이어서 할 수 있어요 <!-- EN FIRE Survivor ranking: pick an ID (no email or password), start at ₩100M like everyone else, and compete on season return. Keep your recovery code to continue on another phone. -->
-- 파이어 생존기 달력: 랭킹에 참가하면 매달 25일 월급이 들어오고 1일에 월세를 내요. 한 달에 한 번 깜짝 경조사도 생겨요. 안 내면 평판이 떨어지거나 빨간딱지가 붙고, 세 장이 모이면 파산해요. 다른 사람들이 무엇을 골랐는지도 볼 수 있어요 <!-- EN FIRE Survivor calendar: once you join the ranking, your paycheck arrives on the 25th and rent is due on the 1st, plus one surprise life event a month. Skip a payment and you lose reputation or get a red tag; three red tags means bankruptcy. You can also see what everyone else chose. -->
+- 파이어 생존기 달력: 랭킹에 참가하면 매달 25일 월급이 들어오고 1일에 월세를 내요. 한 달에 한 번 깜짝 경조사도 생겨요. 안 내면 평판이 떨어지거나 빨간딱지가 붙고, 세 장이 모이면 파산하고, 같은 아이디로 재도전 리그에서 다시 시작해요. 다른 사람들이 무엇을 골랐는지도 볼 수 있어요 <!-- EN FIRE Survivor calendar: once you join the ranking, your paycheck arrives on the 25th and rent is due on the 1st, plus one surprise life event a month. Skip a payment and you lose reputation or get a red tag; three red tags means bankruptcy, and you can start over with the same ID in the comeback league. You can also see what everyone else chose. -->
+- 게임 아이디와 기록은 '내 아이디 관리'에서 직접 지울 수 있고, 개인정보 처리방침과 이용 안내에 게임 내용을 추가했어요 <!-- EN You can delete your game ID and data yourself under Manage my ID, and the privacy policy and terms now cover the game. -->
+- 관리자 화면에서 불편한 게임 아이디를 순위표에서 가릴 수 있게 추가 <!-- internal -->
 
 ## v2026.12.25-1 — 2026-12-25
 

@@ -219,6 +219,25 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
   let lastStats = null;
+  // 게임 아이디: 누를 때만 불러온다. 순위표에서 가리기만 하고 지우지는 않는다
+  let gameL = null, gameQ = '';
+  function gameHtml(msg = '') {
+    const typed = document.getElementById('adm-game-q'); if (typed) gameQ = typed.value.trim(); // 1분마다 새로 그려도 적던 글자를 남긴다
+    if (!gameL) return `<p class="adm-dim">${esc(msg) || '불편한 아이디를 순위표에서 가릴 수 있어요.'}</p><div class="adm-row"><button type="button" class="btn-ghost sm" data-game="load">아이디 목록 보기</button></div>`;
+    return `<div class="adm-row"><input id="adm-game-q" type="search" maxlength="10" placeholder="아이디 찾기" aria-label="아이디 찾기" value="${esc(gameQ)}"><button type="button" class="btn-ghost sm" data-game="load">찾기</button></div>
+      <p class="adm-dim">모두 ${nf(gameL.n)}명 · 가린 아이디 ${nf(gameL.hidden.length)}개 · 최근에 만든 50개까지 보여요.${msg ? ' ' + esc(msg) : ''}</p>
+      ${gameL.list.length ? `<ul class="adm-list">${gameL.list.map((x) => `<li><span><b>${esc(x.nick)}</b> <small class="adm-dim">${x.league ? '재도전 리그' : '정식 랭킹'} · ${nf(x.tries)}번째 · 마지막 접속 ${esc(md(x.seen))}</small></span><button type="button" class="btn-ghost sm" data-game="${x.hidden ? 'show' : 'hide'}" data-nick="${esc(x.nick)}">${x.hidden ? '다시 보이기' : '가리기'}</button></li>`).join('')}</ul>` : '<p class="adm-dim">찾는 아이디가 없어요.</p>'}`;
+  }
+  async function gameAct(b) {
+    const k = b.dataset.game, q = document.getElementById('adm-game-q'); if (q) gameQ = q.value.trim();
+    b.disabled = true; let msg = '';
+    try {
+      const j = await (await api('/api/admin/game?find=' + encodeURIComponent(gameQ) + (k === 'load' ? '' : `&hide=${encodeURIComponent(b.dataset.nick)}&on=${k === 'hide' ? 1 : 0}`))).json();
+      if (j.ok) { gameL = j; if (k !== 'load') msg = k === 'hide' ? '가렸어요. 1분 안에 순위표에 반영돼요.' : '다시 보이게 했어요.'; } else msg = j.off ? '게임 저장소가 아직 연결되지 않았어요.' : j.message || '한글·영문·숫자로 찾아 주세요.';
+    } catch { msg = '불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.'; }
+    const box = document.getElementById('adm-game-body'); if (box) box.innerHTML = gameHtml(msg);
+  }
+
   // 고객 문의(/feedback)
   const FB_KIND = { idea: ['💡', '개선 제안'], bug: ['🐞', '오류·숫자'], question: ['❓', '질문'], etc: ['💬', '기타'] };
   const VIEW_NAME = { home: '홈', crcl: '서클 주가', earn: '서클 실적', usdc: 'USDC', arc: 'Arc', news: '뉴스', fire: 'Fire', sprice: '종목 주가', searn: '종목 실적', snews: '종목 뉴스', app: '대시보드' };
@@ -448,6 +467,7 @@
         <div class="adm-row"><span class="adm-dim">최근 7일 신규 ${nf(j.weekNew)} ${delta(j.weekNew, j.prevWeekNew)} · 지난 7일 신규 ${nf(j.prevWeekNew)}</span><button type="button" class="btn-ghost sm" id="adm-csv">CSV 내려받기</button></div>
       </section>
       <section class="card" id="adm-fb"><h2>💬 고객 문의 · 개선 제안 ${j.feedbackCount?.new ? `<em class="fb-badge">새 글 ${nf(j.feedbackCount.new)}</em>` : ''}</h2><div id="adm-fb-body">${feedbackHtml(j.feedback, j.feedbackCount)}</div></section>
+      <section class="card" id="adm-game"><h2>🎮 게임 아이디 <small>파이어 생존기 랭킹</small></h2><div id="adm-game-body">${gameHtml()}</div></section>
       <section class="card"><h2>인기 종목 <small>관심 종목에 새로 추가한 종목</small></h2><div id="adm-picks">${picksCard(j)}</div></section>
       <div class="adm-2">
         <section class="card"><h2>유입 채널 <small>최근 30일 · 어디서 들어왔나</small></h2>${channelsHtml(j.refs30)}</section>
@@ -520,6 +540,8 @@
     if (pk && lastStats) { pickAll = pk.dataset.pickall === 'true'; store.set('cw.admPickAll', String(pickAll)); document.getElementById('adm-picks').innerHTML = picksCard(lastStats); document.querySelector(`[data-pickall="${pickAll}"]`)?.focus(); return; }
     const ff = ev.target.closest('[data-fbf]');
     if (ff) { fbFilter = ff.dataset.fbf; const box = document.getElementById('adm-fb-body'); if (box && lastStats) box.innerHTML = feedbackHtml(lastStats.feedback, lastStats.feedbackCount); return; }
+    const ga = ev.target.closest('[data-game]');
+    if (ga) { gameAct(ga); return; }
     const fa = ev.target.closest('[data-fbid]');
     if (fa) {
       if (fa.dataset.fbs === 'hidden' && !confirm('이 문의를 목록에서 숨길까요? (지우지는 않아요)')) return;

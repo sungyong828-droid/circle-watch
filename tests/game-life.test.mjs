@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import * as C from '../assets/game-core.js';
 import * as L from '../assets/game-life.js';
-import { event, join, labState, me, order } from '../worker/game-account.js';
+import { SCHEMA, event, join, labState, me, order } from '../worker/game-account.js';
 import { calendar, draw, specials } from '../worker/game-life.js';
 import { rank } from '../worker/game-rank.js';
 
@@ -17,7 +17,9 @@ const T = (s) => Date.parse(s + '+09:00'), px = { '005930.KS': 80000, AAPL: 250 
 const calls = { bulk: 0 }, bulk = async (S) => { calls.bulk++; return { q: Object.fromEntries(S.map((s) => [s, px[s]])), fx: 1400 }; };
 const quotes = (at) => async (S) => ({ q: Object.fromEntries(S.map((s) => [s, { p: px[s], cur: C.isKr(s) ? 'KRW' : 'USD', t: at - 1000, got: at, open: true, name: s }])), fx: { r: 1400, t: at - 1000 } });
 let n = 0; const oid = () => 'o' + String(++n).padStart(20, '0');
-const JOIN = T('2026-12-28T11:00:00'), start = async (now = JOIN, nick = 'p' + ++n) => { const db = D1(); return { db, nick, ...(await join(db, { nick, ip: 'x', now, bulk })) }; };
+// 깜짝 일정은 원래 무작위 날짜다. 22일쯤이면 월급날과 겹쳐 아래 답이 달라지므로 시험에서는 날짜를 고정한다
+const FIXED = JSON.stringify([{ d: '2027-01-14', k: 'mom' }, { d: '2027-02-14', k: 'boss' }, { d: '2027-03-14', k: 'friend' }]);
+const JOIN = T('2026-12-28T11:00:00'), start = async (now = JOIN, nick = 'p' + ++n) => { const db = D1(); for (const q of SCHEMA) db.db.exec(q); db.db.prepare("INSERT INTO boards VALUES ('x2027-1', 0, ?)").run(FIXED); return { db, nick, ...(await join(db, { nick, ip: 'x', now, bulk })) }; };
 const buy = (db, token, sym, amount, at = JOIN) => order(db, { token, body: { oid: oid(), side: 'buy', sym, amount }, now: () => at, quotesFor: quotes(at), bulk });
 const act = (db, token, body, at, lab) => event(db, { token, body: { oid: oid(), ...body }, now: () => at, quotesFor: quotes(at), bulk, lab });
 const see = async (db, token, at) => (await me(db, { token, now: at, bulk }));
@@ -64,14 +66,15 @@ test('석 달 만에 들어와도 날짜 순서대로 한 번만 정산하고, �
   const b = await start(); await buy(b.db, b.token, '005930.KS', 1e8); const y = await see(b.db, b.token, T('2027-01-20T12:00:00')); assert.equal(y.me.state.life.tag, 1); assert.ok(y.news.some((v) => v.k === 'tag')); assert.equal(y.me.state.cash, 0);
   const z = await see(b.db, b.token, T('2027-02-05T12:00:00')); assert.equal(z.me.state.cash, 5e6 - 3e6); // 1월 월급으로 2월 월세가 저절로 나갔다
 });
-test('파산: 거래가 막히고 순위에서 빠지며, 다음 아이디는 재도전 리그에서 1억원부터', async () => {
-  const { db, token } = await start(); await buy(db, token, '005930.KS', 1e8); await see(db, token, T('2027-01-01T01:00:00')); poke(db, (s) => { s.life.tag = 2; }); const at = T('2027-01-04T11:00:00');
-  const r = await act(db, token, { how: 'no', id: 'rent@2027-01-01' }, at); assert.ok(r.ok && r.bust && r.tag); assert.deepEqual(r.n, [0, 0, 1]);
+test('파산: 거래가 막히고 순위에서 빠지며, 같은 아이디로 재도전 리그에서 1억원부터', async () => {
+  const { db, token, nick } = await start(); await buy(db, token, '005930.KS', 1e8); await see(db, token, T('2027-01-01T01:00:00')); poke(db, (s) => { s.life.tag = 2; }); const at = T('2027-01-04T11:00:00');
+  assert.equal((await act(db, token, { how: 'again' }, at)).why, 'gone'); const r = await act(db, token, { how: 'no', id: 'rent@2027-01-01' }, at); assert.ok(r.ok && r.bust && r.tag); assert.deepEqual(r.n, [0, 0, 1]);
   assert.equal((await buy(db, token, '005930.KS', 1e6, at)).why, 'bust'); assert.equal((await order(db, { token, body: { oid: oid(), side: 'sell', sym: '005930.KS', ratio: 1 }, now: () => at, quotesFor: quotes(at), bulk })).why, 'bust');
   assert.equal((await act(db, token, { how: 'pay', id: 'rent@2027-01-01' }, at)).why, 'bust'); assert.deepEqual((await see(db, token, T('2027-02-25T12:00:00'))).news, []);
   assert.deepEqual((await rank(db, { nick: '', now: at + 40 * 60e3, bulk, later: () => {} })).n, [0, 0]);
-  const g = await join(db, { nick: '다시한번', ip: 'x', had: 1, now: at, bulk }); assert.equal(g.me.league, 1); assert.equal(g.me.tries, 2); assert.equal(g.me.state.cash, 1e8); assert.equal(g.me.state.life.tag, 0);
-  const R = await rank(db, { nick: '다시한번', now: at + 41 * 60e3, bulk, later: () => {} }); assert.deepEqual(R.n, [0, 1]);
+  const g = await act(db, token, { how: 'again' }, at); assert.ok(g.ok); assert.equal(g.me.nick, nick); assert.equal(g.me.league, 1); assert.equal(g.me.tries, 2); assert.equal(g.me.base, 1000); assert.equal(g.me.state.cash, 1e8); assert.equal(g.me.state.life.tag, 0); assert.deepEqual(g.me.state.pos, {});
+  assert.equal((await act(db, token, { how: 'again' }, at)).why, 'gone'); assert.ok((await buy(db, token, '005930.KS', 1e6, at)).ok);
+  const R = await rank(db, { nick, now: at + 41 * 60e3, bulk, later: () => {} }); assert.deepEqual(R.n, [0, 1]); assert.equal(R.top[1][0][4], 2);
 });
 test('경조사는 한 달에 한 번 5~22일, 세 종류가 한 번씩. 오기 전에는 종류를 알려 주지 않고, 모두에게 같다', async () => {
   const seen = new Set(); for (let i = 0; i < 400; i++) { const D = draw('2027-2'); assert.deepEqual(D.map((x) => x.d.slice(0, 7)), ['2027-04', '2027-05', '2027-06']); assert.equal(new Set(D.map((x) => x.k)).size, 3); for (const x of D) assert.ok(+x.d.slice(8) >= 5 && +x.d.slice(8) <= 22); seen.add(D.map((x) => x.k).join()); } assert.equal(seen.size, 6);
