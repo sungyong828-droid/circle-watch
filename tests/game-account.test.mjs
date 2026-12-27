@@ -83,3 +83,13 @@ test('부하: 주문 한 번에 저장 한 줄, 접속 기록은 하루 한 번'
   const { db, token } = await start(); await go(db, token, { side: 'buy', sym: '005930.KS', amount: 1e6 }); let w = db.log.writes; await go(db, token, { side: 'buy', sym: '005930.KS', amount: 1e6 }); assert.equal(db.log.writes - w, 1);
   w = db.log.writes; for (let i = 0; i < 5; i++) await me(db, { token, now: OPEN }); assert.equal(db.log.writes - w, 0); await me(db, { token, now: OPEN + 864e5 }); await me(db, { token, now: OPEN + 864e5 }); assert.equal(db.log.writes - w, 1);
 });
+test('호가로 체결: 서버가 받은 호가만 쓰고, 고른 가격보다 불리하면 체결하지 않고, 조작한 호가·가격은 무시한다', async () => {
+  const S = '005930.KS', book = { a: [[80100, 5], [80200, 9]], b: [[80000, 7], [79900, 3]] }, fake = { a: [[1, 9]], b: [[9e9, 9]] };
+  const Q = (b) => async () => ({ q: { [S]: { p: 80000, cur: 'KRW', t: OPEN - 1000, got: OPEN, open: true, name: '삼성전자', book: b } }, fx: null }), T = (db, token, o, b = book) => go(db, token, { sym: S, ...o }, OPEN, Q(b));
+  const { db, token } = await start();
+  const far = await T(db, token, { side: 'buy', amount: 1e7, limit: 80000 }); assert.equal(far.why, 'moved'); assert.equal(far.me.state.cash, 1e8);
+  const b = await T(db, token, { side: 'buy', amount: 1e7, limit: 80200, price: 1, book: fake, quote: { p: 1, book: fake } }); assert.ok(b.ok); assert.equal(b.r.price, 80100); assert.equal(b.q.p, 80000);
+  assert.equal((await T(db, token, { side: 'sell', ratio: 0.5, limit: 80100 })).why, 'moved'); assert.equal((await T(db, token, { side: 'sell', ratio: 0.5 })).r.price, 80000);
+  for (const limit of ['80200', -1, 0, {}, [], true, 1e15]) assert.equal((await T(db, token, { side: 'buy', amount: 1e6, limit })).why, 'amount', JSON.stringify(limit));
+  assert.equal((await T(db, token, { side: 'buy', amount: 1e6 }, { a: [], b: book.b })).why, 'noask'); assert.equal((await T(db, token, { side: 'sell', ratio: 1 }, { a: book.a, b: [] })).why, 'nobid');
+});

@@ -1,10 +1,11 @@
 // 파이어 생존기 — 화면. 돈 계산은 game-core.js, 시세는 game-feed.js, 그림은 game-scene.js가 맡는다.
 // 바깥에서 온 글자(종목 이름·검색어)는 append/textContent로만 넣는다. innerHTML은 쓰지 않는다(/game의 보안 설정도 막는다).
 import account, { ask } from './game-account.js';
+import { deal, ladder } from './game-book.js';
 import calendar from './game-calendar.js';
 import * as C from './game-core.js';
 import { D, T, clock, dayHm, hm, isEn, lang, num, pct, price, qty, setLang, span, won, wonFull } from './game-i18n.js';
-import { badge, clockOf, errors, feed, fxRate, isOpen, now, pull, quotes, resting, sim, tried } from './game-feed.js';
+import { badge, booked, clockOf, errors, feed, fxRate, isOpen, now, pull, quotes, resting, sim, tried } from './game-feed.js';
 import { clockOf as dayClock, kstDay, lifeOf, parse, until } from './game-life.js';
 import { marketOf, session } from './game-market.js';
 import { SLOW_MS, every, gap } from './game-pace.js';
@@ -50,7 +51,10 @@ function save() { if (!started || sim.on || acc.me) return; /* 연습 기록은 
 addEventListener('storage', (ev) => { if (ev.key === KEY && ev.newValue && !sim.on && !acc.me) { const s = C.restore(ev.newValue); if (s) { G = s; refresh(); if (view === 'home') render(); } } }); // 다른 탭에서 거래했을 때
 
 // ---------------------------------------------------------------- 지금 상태
-let view = started ? 'home' : 'title', sym = null, side = 'buy', amount = 0, share = 50, step = 0, busy = false;
+let view = started ? 'home' : 'title', sym = null, step = 0, busy = false;
+// 주문 칸: amount = 직접 적은 금액(null이면 비율 share로), limit = 고른 호가(null이면 지금 가격)
+let amount = null, share = 50, limit = null;
+const fresh = () => { amount = null; share = 50; limit = null; };
 let level = C.level(C.total(G, quotes, fxRate())), shownTotal = null, R = {}; // R = 지금 화면에서 숫자만 바꿀 칸들
 const nameOf = (s) => G.pos[s]?.n || info(s)?.n || quotes[s]?.name || s;
 const showName = (s) => { const it = info(s); return isEn() ? it?.e || (C.isKr(s) ? it?.n : it?.n) || quotes[s]?.name || G.pos[s]?.n || s : koNames.get(s) || G.pos[s]?.n || nameOf(s); };
@@ -156,7 +160,7 @@ function go(v, o = {}) {
   view = v;
   if ('sym' in o) sym = o.sym;
   $('stage').classList.toggle('compact', v === 'trade' || v === 'stock');
-  $('stage').classList.toggle('title', v === 'title');
+  $('stage').classList.toggle('title', v === 'title'); $('stage').classList.toggle('intro', v === 'intro');
   if (art) sweat(false);
   render(true);
   if (!o.keep) scrollTo(0, 0);
@@ -184,25 +188,28 @@ const ICON = {
 };
 const icon = (k) => draw(h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, ICON[k]()));
 function menu() {
+  // 첫 화면과 이야기에서는 메뉴를 숨긴다(이야기를 못 보고 지나치지 않게). '게임 시작'이나 '건너뛰기'를 누르면 나온다
   const M = $('menu'), lock = view === 'title' || view === 'intro', cur = view === 'stock' ? 'trade' : view;
-  M.setAttribute('aria-label', T('menuLabel')); M.hidden = false;
-  put(M, ['home', 'trade', 'cal', 'rank'].map((k) => e('button', { type: 'button', 'aria-current': cur === k && !lock ? 'page' : null, onclick: () => { if (lock) begin(); go(k); hello(); } }, icon(k), T('menu.' + k))));
+  M.setAttribute('aria-label', T('menuLabel')); M.hidden = lock; $('game').classList.toggle('nomenu', lock);
+  put(M, lock ? [] : ['home', 'trade', 'cal', 'rank'].map((k) => e('button', { type: 'button', 'aria-current': cur === k ? 'page' : null, onclick: () => { go(k); hello(); } }, icon(k), T('menu.' + k))));
 }
+const outUrl = () => '/' + (isEn() ? '?lang=en' : '');
 function footer() {
   put($('foot'), e('b', {}, T('foot')), e('span', {}, ranked() ? acc.foot() : T(canSave ? 'saved' : 'saveFail')),
-    e('div', { class: 'links' }, e('a', { href: '/' + (isEn() ? '?lang=en' : '') }, T('home')), e('button', { type: 'button', onclick: () => { setLang(isEn() ? 'ko' : 'en'); const u = new URL(location.href); u.searchParams.delete('lang'); history.replaceState(null, '', u); words(); setScene(); refresh(); render(); hello(); } }, T('lang'))),
+    e('div', { class: 'links' }, view !== 'title' && e('a', { href: outUrl() }, T('home')), e('button', { type: 'button', onclick: () => { setLang(isEn() ? 'ko' : 'en'); const u = new URL(location.href); u.searchParams.delete('lang'); history.replaceState(null, '', u); words(); setScene(); refresh(); render(); hello(); } }, T('lang'))),
     TEST && e('span', {}, '🧪 ' + T('test')));
 }
 function words() {
   const [a, b] = isEn() ? ['FIRE', ' Survivor'] : ['파이어', ' 생존기']; put($('logo'), e('b', {}, a), b);
   document.documentElement.lang = lang; document.title = T('title') + ' · Fire Portfolio';
+  put($('exit'), e('span', { 'aria-hidden': 'true' }, '‹'), T('exit')); $('exit').href = outUrl(); $('exit').setAttribute('aria-label', `${T('exit')} · ${T('home')}`);
   $('game').setAttribute('aria-label', T('gameLabel')); $('art').setAttribute('aria-label', T('poke')); text($('g-label'), T('total')); $('g-track').setAttribute('aria-label', T('total'));
 }
 
 // ---------------------------------------------------------------- 처음 화면 · 이야기
 function begin() { started = true; save(); step = 0; setScene({}, 'fade'); }
 function vTitle(P) {
-  put(P, btn(T('first'), () => { step = 0; go('intro'); intro(); }, 'go first'), btn(T('quick'), () => { begin(); go('home'); hello(); }));
+  put(P, btn(T('first'), () => { step = 0; go('intro'); intro(); }, 'go first'), btn(T('quick'), () => { begin(); go('home'); hello(); }), e('a', { class: 'btn plain', href: outUrl() }, T('home')));
 }
 const INTRO = [{ card: 'cash', mood: 'happy', cheer: true }, { card: 'cash', mood: 'wow' }, { guest: 'boss', mood: 'tired' }, { card: 'goal', mood: 'happy', cheer: true }, { mood: 'idle' }];
 function intro() {
@@ -244,8 +251,7 @@ function vHome(P) {
       btn(T(L.length || G.log.some((r) => r.k === 'buy' || r.k === 'sell') ? 'more' : 'firstBuy'), () => { go('trade'); hello(); }, 'go' + (L.length ? '' : ' first'))),
     G.log.length > 0 && e('details', { class: 'card' }, e('summary', {}, T('log')), e('div', {}, G.log.slice(0, 10).map((r) => e('div', { class: 'logrow' },
       e('span', {}, r.k === 'pay' ? T('logPay') : r.k === 'bill' ? cal.bill(r.e) : (r.s ? showName(r.s) : r.n) + ' ' + T(r.k === 'buy' ? 'logBuy' : 'logSell'), e('small', {}, dayHm(r.t) + (r.k === 'pay' || r.k === 'bill' ? '' : ` · ${qty(r.q)} · ${price(r.p, C.isKr(r.s) ? 'KRW' : 'USD')}`))),
-      e('span', {}, (r.k === 'buy' || r.k === 'bill' ? '−' : '+') + won(r.a), r.g != null && e('small', { class: tone(r.g) }, T(r.g >= 0 ? 'gain' : 'loss', { w: won(Math.abs(r.g)) }))))))),
-    !ranked() && e('details', { class: 'card', open: view === 'home' && toolsOpen, ontoggle: (ev) => { toolsOpen = ev.target.open; } }, e('summary', {}, T('tools')), e('p', { class: 'note' }, T('toolsNote')), btn(T('salary'), payday), btn(T('reset'), askReset)));
+      e('span', {}, (r.k === 'buy' || r.k === 'bill' ? '−' : '+') + won(r.a), r.g != null && e('small', { class: tone(r.g) }, T(r.g >= 0 ? 'gain' : 'loss', { w: won(Math.abs(r.g)) }))))))));
   R.update = () => {
     text(cash, wonFull(G.cash));
     for (const s of L) {
@@ -258,19 +264,7 @@ function vHome(P) {
   // 영어 화면의 한국 종목 이름은 목록에 있다. 받은 뒤 한 번만 다시 그린다
   if (isEn() && !listTried && [...L, ...G.log.map((r) => r.s || '')].some((s) => C.isKr(s) && !info(s))) { listTried = true; loadList().then(() => { if (view === 'home') render(); }, () => {}); }
 }
-let listTried = false, toolsOpen = false;
-function payday() {
-  const r = C.deposit(G, C.CONFIG.salary, quotes, fxRate(), now());
-  if (!r.ok) return;
-  G = r.state; save(); const before = level;
-  refresh(); render(); coins(); popText('+' + won(C.CONFIG.salary));
-  if (level === before) { mood('happy', 2200, true); say('me', T('paid')); }
-}
-function askReset() {
-  const A = $('ask');
-  put(A, e('h2', {}, T('resetAsk')), e('p', {}, T('resetBody')), e('div', { class: 'two' }, btn(T('cancel'), () => A.close()), btn(T('resetYes'), () => { A.close(); G = C.newGame(); started = true; save(); level = C.level(C.total(G)); shownTotal = null; toolsOpen = false; started = false; if (!sim.on) try { localStorage.removeItem(KEY); } catch {} setScene({}, 'fade'); refresh(); go('title'); hello(); }, 'go')));
-  A.showModal();
-}
+let listTried = false;
 
 // ---------------------------------------------------------------- 주식: 검색
 const SAMPLE = ['005930.KS', '000660.KS', 'AAPL', 'NVDA', 'TSLA', 'SOXL', 'SCHD', 'QQQ'];
@@ -314,39 +308,67 @@ function vTrade(P) {
   run();
 }
 
-// ---------------------------------------------------------------- 주식: 종목 화면
-function open(s) { side = 'buy'; share = 50; amount = Math.floor(G.cash / 2); go('stock', { sym: s }); hello(); spark(s); }
-const base = () => (side === 'buy' ? G.cash : Math.round(C.posValue(G, sym, quotes, fxRate())));
+// ---------------------------------------------------------------- 주식: 종목 화면 = 왼쪽 호가, 오른쪽 주문 칸
+function open(s) { fresh(); go('stock', { sym: s }); hello(); spark(s); }
+const holdVal = () => Math.round(C.posValue(G, sym, quotes, fxRate()));
+/** 지금 고른 금액·비율로 살 돈(원)과 팔 비율(0~1). 비율은 살 때 현금, 팔 때 보유 주식이 기준 */
+const buyWon = () => (amount == null ? Math.floor((G.cash * share) / 100) : Math.min(amount, G.cash));
+const sellPart = () => { const v = holdVal(); return v <= 0 ? 0 : amount == null ? share / 100 : amount >= v ? 1 : amount / v; }; // 전부면 정확히 1(먼지처럼 남는 주식이 없게)
+const shareNow = () => { if (amount == null) return share; const b = G.cash >= C.CONFIG.minOrder ? G.cash : holdVal(); return b > 0 ? Math.min(100, Math.floor((amount / b) * 100)) : 0; };
 /** 금액을 고를 때마다 캐릭터가 하는 말 */
 function talk() {
-  const k = side === 'sell' ? (G.pos[sym] ? 'sell' : 'noHold') : G.cash < C.CONFIG.minOrder ? 'noCash' : share >= 100 ? 'allin' : share >= 70 ? 'shaky' : 'calm';
-  sweat(side === 'buy' && share >= 90 && G.cash >= C.CONFIG.minOrder);
+  const n = shareNow(), poor = G.cash < C.CONFIG.minOrder, k = poor ? 'noCash' : n >= 100 ? 'allin' : n >= 70 ? 'shaky' : 'calm';
+  sweat(!poor && n >= 90);
   if (talk.last === k) return;
   talk.last = k;
-  const line = k !== 'sell' ? T(k, { n: showName(sym) }) : D().lines[level];
+  const line = T(k, { n: showName(sym) });
   text(R.bubble, line); say('me', line);
 }
 function vStock(P) {
-  const s = sym, kr = C.isKr(s), it = info(s);
+  const s = sym, kr = C.isKr(s), it = info(s), fund = it?.k === 'E' || it?.k === 'N';
   const el1 = { p: e('b'), c: e('span'), b: e('span', { class: 'badge' }), got: e('span'), won: e('span'), ext: e('div', { class: 'ext', hidden: true }), own: e('div', { class: 'own', hidden: true }), stop: e('div', { class: 'stop', role: 'status' }), chart: e('div', { id: 'spark' }) };
-  const input = e('input', { id: 'amt', inputmode: 'numeric', autocomplete: 'off', maxlength: 18 }), rng = e('input', { type: 'range', id: 'share', min: 0, max: 100, step: 1 });
-  const label = e('label', { for: 'amt' }), shareL = e('label', { for: 'share' }), est = e('div', { class: 'est' }), goB = btn('', order, 'go');
-  const seg = ['buy', 'sell'].map((k) => e('button', { type: 'button', 'data-side': k, onclick: () => { side = k; talk.last = null; share = k === 'buy' ? 50 : 100; amount = Math.floor((base() * share) / 100); ticket.classList.toggle('sell', k === 'sell'); update(); talk(); } }, T(k)));
-  const quick = [10, 25, 50, 100].map((n) => btn(n === 100 ? T('all') : n + '%', () => { share = n; amount = Math.floor((base() * n) / 100); update(); talk(); }, 'small'));
-  const ticket = e('div', { class: 'card' + (side === 'sell' ? ' sell' : '') }, e('div', { class: 'seg', role: 'group', 'aria-label': T('side') }, seg),
-    e('div', { class: 'money' }, label, e('div', { class: 'in' }, input, e('span', { 'aria-hidden': 'true' }, isEn() ? '₩' : '원'))),
-    e('div', {}, shareL, rng, e('div', { class: 'quick' }, quick)),
-    e('div', { class: 'mini', 'aria-hidden': 'true' }, (R.face = portrait(LOOKS[level], { words: D().words, face: true })), (R.bubble = e('p'))), est, goB, el1.stop);
+  const book = e('div', { class: 'bk', role: 'group', 'aria-label': T('book') }), src = e('p', { class: 'note' }), far = e('div', { class: 'stop calm', role: 'status', hidden: true });
+  const at = e('div', { class: 'at' }), est = e('div', { class: 'est' });
+  const input = e('input', { id: 'amt', inputmode: 'numeric', autocomplete: 'off', maxlength: 18, placeholder: T('typeIt') }), rng = e('input', { type: 'range', id: 'share', min: 0, max: 100, step: 1 }), shareL = e('label', { for: 'share' });
+  const pick = (n) => { share = n; amount = null; update(); talk(); };
+  const quick = [10, 25, 50, 100].map((n) => btn(n === 100 ? T('all') : n + '%', () => pick(n), 'small'));
+  const deals = Object.fromEntries(['buy', 'sell'].map((k) => { const sub = e('small'), b = e('button', { type: 'button', class: 'btn ' + (k === 'buy' ? 'go' : 'sellgo'), 'data-side': k, onclick: () => order(k) }, e('b', {}, T(k)), sub); return [k, { b, sub }]; }));
+  const ticket = e('div', { class: 'card ticket' },
+    e('div', { class: 'bk-two' },
+      e('div', { class: 'bk-l' }, book),
+      e('div', { class: 'bk-r' }, at,
+        e('div', { class: 'money' }, e('label', { for: 'amt' }, T('amount')), e('div', { class: 'in' }, input, e('span', { 'aria-hidden': 'true' }, isEn() ? '₩' : '원'))),
+        e('div', {}, shareL, rng, e('div', { class: 'quick' }, quick)),
+        e('div', { class: 'go2' }, deals.buy.b, deals.sell.b))),
+    far, el1.stop, est, src,
+    e('div', { class: 'mini', 'aria-hidden': 'true' }, (R.face = portrait(LOOKS[level], { words: D().words, face: true })), (R.bubble = e('p'))));
   put(P, e('div', { class: 'shead' }, e('div', {}, e('h2', {}, showName(s)), e('div', { class: 'meta' }, it?.k && T('kinds.' + it.k) !== 'kinds.' + it.k && e('span', { class: 'tag' }, T('kinds.' + it.k)), `${codeOf(s)} · ${it?.x || quotes[s]?.ex || ''}`)), btn(T('back'), () => { go('trade'); hello(); }, 'small')),
-    e('div', {}, e('div', { class: 'px' }, el1.p, el1.c), e('div', { class: 'meta' }, el1.b, el1.got, el1.won)), el1.ext, el1.chart, el1.own, ticket);
+    e('div', {}, e('div', { class: 'px' }, el1.p, el1.c), e('div', { class: 'meta' }, el1.b, el1.got, el1.won)), el1.ext, el1.own, ticket, el1.chart);
   input.addEventListener('input', () => {
-    const n = Math.min(parseInt(input.value.replace(/\D/g, '').slice(0, 15) || '0', 10), base()), tail = input.value.length - (input.selectionEnd ?? input.value.length);
-    amount = n; share = base() > 0 ? Math.min(100, Math.floor((n / base()) * 100)) : 0; update();
-    const at = Math.max(0, input.value.length - tail); input.setSelectionRange(at, at); talk();
+    const d = input.value.replace(/\D/g, '').slice(0, 15), tail = input.value.length - (input.selectionEnd ?? input.value.length);
+    amount = d ? Math.min(parseInt(d, 10), Math.max(G.cash, holdVal())) : null; if (!d) share = 0; update();
+    const to = Math.max(0, input.value.length - tail); input.setSelectionRange(to, to); talk();
   });
   input.addEventListener('focus', () => setTimeout(() => input.select(), 0));
-  rng.addEventListener('input', () => { share = +rng.value; amount = Math.floor((base() * share) / 100); update(); talk(); });
-  let lastP = null, flash = 0;
+  rng.addEventListener('input', () => pick(+rng.value));
+  let lastP = null, flash = 0, drawn = '';
+  /** 호가 줄. 줄 구성이 그대로면 숫자만 바꾼다(누르는 도중에 단추가 사라지지 않게) */
+  const cells = [];
+  function drawBook(q) {
+    const L = ladder(q, { fund }), key = L.map((x) => x.k + (x.n == null)).join();
+    if (key !== drawn) {
+      drawn = key; cells.length = 0;
+      put(book, L.map((x, i) => { const p = e('b'), n = e('small'), bar = e('i'), b = e('button', { type: 'button', class: 'bk-row ' + x.k, onclick: () => { const v = cells[i].v; limit = limit === v ? null : v; update(); } }, bar, e('em', {}, T('nowIs')), p, n); cells.push({ p, n, bar, b }); return b; }));
+    }
+    const most = Math.max(1, ...L.map((x) => x.n || 0));
+    L.forEach((x, i) => {
+      const w = cells[i]; w.v = x.p;
+      text(w.p, price(x.p, q.cur).replace('원', '')); text(w.n, x.k === 'now' ? T('nowIs') : x.n == null ? '' : num(x.n));
+      w.bar.style.width = x.n ? Math.max(3, (x.n / most) * 100) + '%' : '0'; w.b.classList.toggle('last', x.k !== 'now' && x.p === q.p);
+      w.b.setAttribute('aria-pressed', limit === x.p);
+      w.b.setAttribute('aria-label', `${x.k === 'now' ? T('nowIs') : T(x.k === 'ask' ? 'bookAsk' : 'bookBid')} ${price(x.p, q.cur)}${x.n == null ? '' : ', ' + qty(x.n)}`);
+    });
+  }
   function update() {
     const q = quotes[s], err = errors[s], px = C.krwPrice(q, fxRate()), P0 = G.pos[s];
     if (q) {
@@ -361,28 +383,37 @@ function vStock(P) {
     // 보유
     el1.own.hidden = !P0;
     if (P0) { const v = C.posValue(G, s, quotes, fxRate()), g = v / P0.cost - 1; put(el1.own, e('span', {}, `${T('holding')} ${qty(P0.q)}`), e('span', {}, won(v) + ' ', e('span', { class: tone(Math.round(g * 1e4)) }, pct(g)))); }
-    // 주문 칸
-    if (side === 'sell' && share >= 100) amount = base();
-    amount = Math.min(amount, base());
-    const none = base() < C.CONFIG.minOrder; if (none) share = 0; rng.disabled = input.disabled = none; quick.forEach((x) => { x.disabled = none; });
-    seg.forEach((x) => x.setAttribute('aria-pressed', x.dataset.side === side));
-    text(label, T(side === 'buy' ? 'amount' : 'amountSell')); text(shareL, `${T('ratio')} · ${T(side === 'buy' ? 'ratioCash' : 'ratioHold', { p: share })}`);
-    const f = num(amount); if (input.value !== f) input.value = f;
-    if (+rng.value !== share) rng.value = share; rng.style.setProperty('--v', share + '%'); rng.setAttribute('aria-valuetext', share + '%');
+    // 호가
+    const shut = !clockOf(s).open;
+    drawBook(q);
+    text(src, !q || sim.on ? '' : q.book ? (shut ? T('bookLast') + ' ' : '') + T('bookSrc', { t: clock(q.got) }) : !kr ? T('bookUs') : Date.now() - (booked[s] || Infinity) > 3e3 ? T('bookNone') : ''); src.hidden = !q || sim.on;
+    // 주문 가격
+    const B = deal('buy', q, limit), S = deal('sell', q, limit), p$ = (p) => price(p, q.cur), side$ = (k, D) => e('span', { class: k === 'buy' ? 'up' : 'down' }, `${T(k)} ${D.p == null ? '—' : p$(D.p)}`);
+    const key = [limit, B.p, S.p, B.why, S.why, !P0, q?.cur, isEn()].join(); if (at.dataset.k !== key) { at.dataset.k = key; put(at, e('small', {}, T('at')), e('b', {}, limit == null ? T('atNow') : p$(limit)), limit == null ? q && e('div', {}, side$('buy', B), side$('sell', S)) : [e('div', {}, !B.why && side$('buy', B), !S.why && P0 && side$('sell', S)), btn(T('atReset'), () => { limit = null; update(); }, 'small')]); }
+    // 금액·비율
+    const cash = G.cash, has = holdVal(), rich = Math.max(cash, has) >= C.CONFIG.minOrder, n = shareNow();
+    if (amount != null) amount = Math.min(amount, Math.max(cash, has));
+    rng.disabled = input.disabled = !rich; quick.forEach((x, i) => { x.disabled = !rich; x.setAttribute('aria-pressed', amount == null && share === [10, 25, 50, 100][i]); });
+    const f = amount == null ? '' : num(amount); if (input.value !== f) input.value = f;
+    text(shareL, T('ratio', { p: n })); if (+rng.value !== n) rng.value = n; rng.style.setProperty('--v', n + '%'); rng.setAttribute('aria-valuetext', n + '%');
+    // 매수·매도 단추
+    const w = block(s), bw = buyWon(), part = sellPart(), bp = C.krwPrice(q && B.p ? { ...q, p: B.p } : null, fxRate()), sp = C.krwPrice(q && S.p ? { ...q, p: S.p } : null, fxRate());
+    const bv = bp && bw > 0 ? C.previewBuy(bw, bp) : null, sv = sp && P0 && part > 0 ? C.previewSell(G, s, part, sp) : null, bits = (a, b) => [e('span', {}, a + ' ·'), ' ', e('span', {}, b)];
+    const two = (k, on, kids) => { const D = deals[k]; D.b.disabled = busy || !on; const t = kids.map((x) => x.textContent ?? x).join(''); if (D.sub.textContent !== t) put(D.sub, kids); };
+    two('buy', !w && !B.why && bw >= C.CONFIG.minOrder && bv, busy === 'buy' ? [T('doing')] : cash < C.CONFIG.minOrder ? [T('noMoney')] : bv ? bits(won(bw), qty(bv.qty)) : ['—']);
+    two('sell', !w && !S.why && sv && sv.gross >= 1, busy === 'sell' ? [T('doing')] : !P0 ? [T('noOwn')] : sv ? bits(won(sv.gross), qty(sv.qty)) : ['—']);
     const line = (a, b) => e('div', {}, e('span', {}, a), e('span', {}, b));
-    if (side === 'buy') { const v = px && amount > 0 ? C.previewBuy(amount, px) : null; put(est, line(T('qty'), v ? qty(v.qty) : '—'), line(T('fee'), v ? wonFull(v.fee) : '—'), line(T('left'), wonFull(G.cash - amount))); }
-    else { const v = px && P0 ? C.previewSell(G, s, ratio(), px) : null; put(est, line(T('qty'), v ? qty(v.qty) : '—'), line(T('fee'), v ? wonFull(v.fee) : '—'), line(T('getw'), v ? wonFull(v.get) : '—')); }
-    const w = block(s), short = !w && (amount < C.CONFIG.minOrder ? (side === 'sell' && !P0 ? 'none' : side === 'buy' && none ? 'broke' : 'min') : null);
-    goB.className = 'btn ' + (side === 'buy' ? 'go' : 'sellgo'); goB.disabled = busy || !!w || !!short;
-    text(goB, busy ? T('doing') : T(side === 'buy' ? 'buyGo' : 'sellGo', { w: won(amount) }));
+    put(est, e('p', { class: 'note' }, T('ratioBase')), bv && line(T('left'), wonFull(cash - bw)), sv && line(T('getw'), wonFull(sv.get)), (bv || sv) && e('p', { class: 'note' }, T('feeNote')));
+    // 고른 가격에 상대가 없으면 까닭과, 바로 체결되는 가격으로 맞추는 단추
+    const F = w || !q || limit == null ? null : B.why === 'far' && (!P0 || S.why) ? ['farBuy', B.p] : S.why === 'far' && P0 && (cash < C.CONFIG.minOrder || B.why) ? ['farSell', S.p] : null;
+    const fk = F ? F.join() + limit : ''; far.hidden = !F; if (far.dataset.k !== fk) { far.dataset.k = fk; put(far, F ? [T(F[0], { l: p$(limit), p: p$(F[1]) }), btn(T('useIt', { p: p$(F[1]) }), () => { limit = F[1]; update(); }, 'small')] : []); }
     // 장이 닫혔으면 금액을 고르기 전에 알 수 있게 주문 칸 맨 위에, 나머지 이유는 단추 아래에
-    const top = w === 'closed'; if (top !== (ticket.firstChild === el1.stop)) { if (top) ticket.prepend(el1.stop); else ticket.append(el1.stop); }
-    reason(el1.stop, s, w || short);
+    const why = w || (B.why === 'empty' ? 'noask' : S.why === 'empty' && P0 ? 'nobid' : !rich ? 'broke' : amount != null && amount < C.CONFIG.minOrder ? 'min' : null);
+    const top = w === 'closed'; if (top !== (ticket.firstChild === el1.stop)) { if (top) ticket.prepend(el1.stop); else far.after(el1.stop); }
+    reason(el1.stop, s, why);
   }
   R.update = update; update();
 }
-/** 팔 비율: 전부면 정확히 1(먼지처럼 남는 주식이 없게) */
-const ratio = () => (share >= 100 || amount >= base() ? 1 : amount / Math.max(1, base()));
 /** 지금 주문을 막아야 하는 이유(없으면 null) */
 function block(s) {
   if (resting() && clockOf(s).open) return 'rest';
@@ -397,36 +428,41 @@ function reason(box, s, w) {
   const mk = marketOf(s), S = session(mk, now()), kids = [];
   kids.push(w === 'stale' && S.auction ? T('block.auction') : T('block.' + w, { m: T(mk === 'KR' ? 'kr' : 'us'), t: dayHm(feed.until, now()) }));
   if (S.next && (w === 'closed' || w === 'stale' || w === 'old')) kids.push(e('small', {}, T('nextOpen', { t: dayHm(S.next, now()), r: span(S.next - now()) })));
-  box.className = 'stop' + (w === 'closed' || w === 'min' || w === 'none' || w === 'broke' ? ' calm' : '');
+  box.className = 'stop' + (w === 'closed' || w === 'min' || w === 'broke' ? ' calm' : '');
   const key = kids.map((k) => k.textContent ?? k).join('|'); if (box.dataset.k !== key || !box.firstChild) { box.dataset.k = key; put(box, kids); }
 }
 /** 서버 체결의 답에 함께 온 가격·환율을 화면에도 쓴다(다시 받지 않게) */
 function take(r, s) { if (r.q && Number.isFinite(r.q.p)) { quotes[s] = r.q; delete errors[s]; tried[s] = Date.now(); } if (r.fx && Number.isFinite(r.fx.r)) feed.fx = r.fx; if (r.me && acc.me) G = acc.me.state; }
-async function order() {
+async function order(sd) {
   if (busy) return;
-  busy = true; R.update();
-  const s = sym, sd = side, amt = amount, rt = ratio(), on = ranked();
-  // 참가 중이면 서버가 새 가격을 확인해 체결하고, 혼자 할 때는 새 가격을 받아 이 기기에서 계산한다
-  const R0 = on ? await acc.order(sd === 'buy' ? { side: sd, sym: s, amount: Math.min(amt, G.cash) } : { side: sd, sym: s, ratio: rt }) : (await pull([s]), null);
+  busy = sd; R.update();
+  const s = sym, amt = buyWon(), rt = sellPart(), lim = limit, on = ranked();
+  // 참가 중이면 서버가 새 가격과 호가를 확인해 체결하고, 혼자 할 때는 새로 받아 이 기기에서 같은 규칙으로 계산한다
+  const R0 = on ? await acc.order({ side: sd, sym: s, ...(sd === 'buy' ? { amount: amt } : { ratio: rt }), ...(lim == null ? {} : { limit: lim }) }) : (await pull([s], s), null);
   busy = false;
   if (on) { take(R0, s); if (R0.why === 'auth') return; if (R0.ok && (view !== 'stock' || sym !== s)) { if (view === 'home') render(); refresh(); return; } }
   if (view !== 'stock' || sym !== s) return;
   if (!on && errors[s]) { R.update(); say('guide', T('block.' + errors[s])); return; }
-  const c = clockOf(s), a = { sym: s, quote: quotes[s], fx: feed.fx, clock: c };
-  const r = on ? { ...R0, ...R0.r, state: acc.me.state } : sd === 'buy' ? C.buy(G, { ...a, name: isEn() ? nameOf(s) : koNames.get(s) || nameOf(s), amount: Math.min(amt, G.cash) }) : C.sell(G, { ...a, ratio: rt });
+  const r = on ? { ...R0, ...R0.r, state: acc.me.state } : solo(sd, s, amt, rt, lim);
   if (!r.ok) { onPrices(); say('guide', T('block.' + r.why, { m: T(marketOf(s) === 'KR' ? 'kr' : 'us') })); mood('worry', 1800); return; }
   G = r.state; save();
-  sweat(false); share = sd === 'buy' ? 50 : 100; amount = Math.floor((base() * share) / 100);
-  if (sd === 'sell' && !G.pos[s]) { side = 'buy'; share = 50; amount = Math.floor(G.cash / 2); }
+  sweat(false); fresh();
   const before = level;
   refresh(); render(); spark(s);
   coins(); navigator.vibrate?.(16); scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' }); // 주문 결과를 캐릭터와 함께 보여 준다
   text(R.bubble, D().lines[level]);
   if (level === before) {
-    talk.last = sd === 'buy' ? 'calm' : 'sell';
+    talk.last = 'calm';
     if (sd === 'buy') { mood('happy', 2400, true); popText(`−${won(amt)}`); say('me', T('bought', { n: showName(s), w: won(amt) })); }
     else { const g = r.gain; mood(g >= 0 ? 'happy' : 'tired', 2600, g >= 0); popText(T(g >= 0 ? 'gain' : 'loss', { w: won(Math.abs(g)) })); say('me', T('sold', { n: showName(s), w: won(r.gross) })); }
   }
+}
+/** 혼자 할 때의 체결. 서버(worker/game-account.js 의 order)와 같은 순서로 확인한다 */
+function solo(sd, s, amt, rt, lim) {
+  const c = clockOf(s), q = quotes[s], why = C.canTrade(q, feed.fx, c), d = deal(sd, q, lim);
+  if (why || d.why) return { ok: false, why: why || (d.why === 'far' ? 'moved' : sd === 'buy' ? 'noask' : 'nobid') };
+  const a = { sym: s, quote: { ...q, p: d.p }, fx: feed.fx, clock: c };
+  return sd === 'buy' ? C.buy(G, { ...a, name: isEn() ? nameOf(s) : koNames.get(s) || nameOf(s), amount: amt }) : C.sell(G, { ...a, ratio: rt });
 }
 /** 최근 거래일 흐름(기존 /api/chart를 그대로 씀 — 참고용 그림) */
 const charts = new Map();
@@ -460,12 +496,13 @@ async function beat() {
   let any = false;
   for (const [s, gapMs] of need) {
     const wait = gap({ mk: marketOf(s), q: quotes[s], err: errors[s], open: clockOf(s).open, gapMs, fails: feed.fail, visit, now: T1 }), age = tried[s] ? t - tried[s] : Infinity;
-    if (age >= wait) { any = true; soon.push(s); } else if (age >= wait / 2) soon.push(s); // 곧 받을 종목은 한 번에 같이 받아 요청 수를 줄인다
+    const noBook = view === 'stock' && s === sym && marketOf(s) === 'KR' && !quotes[s]?.book && t - (booked[s] || 0) > (clockOf(s).open ? 30e3 : 600e3); // 목록에서 가격만 받아 둔 종목은 호가를 따로 받는다
+    if (age >= wait || noBook) { any = true; soon.push(s); } else if (age >= wait / 2) soon.push(s); // 곧 받을 종목은 한 번에 같이 받아 요청 수를 줄인다
   }
   if (!any) return;
   running = true;
   const was = resting();
-  try { await pull(soon); } finally { running = false; }
+  try { await pull(soon, view === 'stock' ? sym : null); } finally { running = false; }
   onPrices();
   if (!was && resting()) say('guide', T('block.rest', { t: dayHm(feed.until, now()) }));
 }
@@ -486,7 +523,7 @@ function play(state, quiet, news) {
   if (sim.on) return; // 연습이 끝나면 mine()에서 다시 읽는다
   G = state || mine() || C.newGame(); started = true;
   if (quiet) { if (cal.tags() !== +(art.dataset.tags || 0)) setScene({ guest: art.dataset.guest }, 'fade'); refresh(); if (view === 'home' || cal.bust()) render(); else if (view === 'cal') cal.refresh(); else R.update?.(); if (cal.bust()) hello(); else if (view !== 'stock' && view !== 'rank') cal.news(news); return; }
-  level = C.level(C.total(G, quotes, fxRate())); shownTotal = null; side = 'buy'; share = 50; amount = Math.floor(G.cash / 2);
+  level = C.level(C.total(G, quotes, fxRate())); shownTotal = null; fresh();
   setScene({}, 'fade'); refresh(); if (view === 'rank') render(); else go('home');
 }
 
@@ -496,7 +533,7 @@ if (TEST) import('./game-lab-practice.js').then((m) => {
     change: (on) => {
       for (const s of Object.keys(quotes)) { delete quotes[s]; delete tried[s]; }
       if (!on) { G = mine() || C.newGame(); started = true; } // 저장해 둔 원래 기록으로 돌아간다
-      level = C.level(C.total(G)); shownTotal = null; side = 'buy'; share = 50; amount = Math.floor(G.cash / 2);
+      level = C.level(C.total(G)); shownTotal = null; fresh();
       setScene({}, 'fade'); refresh(); go(view); hello(); if (view === 'stock') spark(sym);
     } });
   if (view !== 'title' && view !== 'intro' && !$('practice')) $('panel').prepend(practice());

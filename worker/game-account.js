@@ -2,6 +2,7 @@
 // - 휴대폰은 '무엇을 얼마나'만 보낸다. 가격·잔액·수수료는 모두 여기서 정한다(돈 계산은 화면과 같은 assets/game-core.js).
 // - 이메일·비밀번호·원래 IP는 받지도 저장하지도 않는다. 되찾기 코드와 로그인 표는 되돌릴 수 없는 값(해시)으로만 저장한다.
 // - 저장은 사람마다 한 줄. 주문 한 번에 한 줄만 고쳐 쓰므로 부하가 작다. 판 번호(ver)가 맞을 때만 고쳐 써서 동시에 눌러도 돈이 두 번 나가지 않는다.
+import { deal, okLimit } from '../assets/game-book.js';
 import * as C from '../assets/game-core.js';
 import { COST, clockOf, due, fixed, kstDay, lifeOf, newLife, parse, pay, refuse, sellQty, settle, until } from '../assets/game-life.js';
 import { marketOf, session } from '../assets/game-market.js';
@@ -213,10 +214,11 @@ export async function report(db, { token, body, ip, now, lab = false }) {
 }
 
 // ---------------------------------------------------------------- 체결
-/** body = { oid, side: 'buy'|'sell', sym, amount(살 때 원) | ratio(팔 때 0~1) }. quotesFor(syms) → { q, fx } */
+/** body = { oid, side: 'buy'|'sell', sym, amount(살 때 원) | ratio(팔 때 0~1), limit(고른 호가, 없으면 지금 가격) }. quotesFor(syms) → { q, fx }
+ *  살 때는 가장 싼 '팔겠다는 가격', 팔 때는 가장 비싼 '사겠다는 가격'으로 체결한다. 고른 가격보다 불리하면 체결하지 않는다. 가격은 늘 서버가 받은 것만 쓴다 */
 export async function order(db, { token, body, now, quotesFor, bulk }) {
-  const { oid, side, sym, amount, ratio } = body || {};
-  if (typeof oid !== 'string' || !OID.test(oid) || (side !== 'buy' && side !== 'sell')) return { ok: false, why: 'amount' };
+  const { oid, side, sym, amount, ratio, limit = null } = body || {};
+  if (typeof oid !== 'string' || !OID.test(oid) || (side !== 'buy' && side !== 'sell') || !okLimit(limit)) return { ok: false, why: 'amount' };
   if (!C.symOk(sym)) return { ok: false, why: 'symbol' };
   if (TOKEN.test(token || '') && !(await using(db, () => roll(db, now(), bulk)))) return { ok: false, why: 'busy' }; // 시즌이 막 바뀌었으면 기준가부터 맞춘다
   let r = (await fresh(db, token, await who(db, token), now(), bulk)).r;
@@ -236,7 +238,9 @@ export async function order(db, { token, body, now, quotesFor, bulk }) {
       quote = Q?.q?.[sym]; fx = Q?.fx || null;
       if (!quote || quote.err) return { ok: false, why: quote?.err || 'fail', me: view(r, state) };
     }
-    const t = now(), a = { sym, quote, fx, clock: { now: t, open: session(mk, t).open } };
+    const t = now(), clock = { now: t, open: session(mk, t).open }, bad = C.canTrade(quote, fx, clock), D = deal(side, quote, limit);
+    if (bad || D.why) return { ok: false, why: bad || (D.why === 'far' ? 'moved' : side === 'buy' ? 'noask' : 'nobid'), q: quote, fx, me: view(r, state) };
+    const a = { sym, quote: { ...quote, p: D.p }, fx, clock };
     const x = side === 'buy' ? C.buy(state, { ...a, name: quote.name || sym, amount }) : C.sell(state, { ...a, ratio });
     if (!x.ok) return { ok: false, why: x.why, q: quote, fx, me: view(r, state) };
     x.state.od = { d: day, n: od + 1 };

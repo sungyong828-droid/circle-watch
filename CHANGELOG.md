@@ -11,6 +11,10 @@
 
 <!-- 다음 실제 배포에 들어갈 변경을 여기에 적는다. 비워 두면 커밋 제목으로 채운다. -->
 
+- 파이어 생존기 주문 화면을 실제 주식 앱처럼 바꿨어요. 왼쪽 호가에서 가격을 고르고, 금액이나 비율을 정한 뒤 '매수' '매도'를 누르면 돼요. 한국 주식은 실제 5단계 호가와 잔량이 보이고, 살 때는 가장 싼 '팔려는 가격', 팔 때는 가장 비싼 '사려는 가격'으로 체결돼요 <!-- EN FIRE Survivor orders now work like a real trading app: pick a price from the order book, set an amount or percentage, then tap Buy or Sell. Korean stocks show the real five-level book, and orders fill at the best asking or bidding price. -->
+- 파이어 생존기 왼쪽 위에 '나가기'를 추가해 Fire Portfolio로 바로 돌아올 수 있어요 <!-- EN Added an Exit button at the top left of FIRE Survivor to go straight back to Fire Portfolio. -->
+- 파이어 생존기 첫 화면과 이야기에서는 아래 메뉴를 숨겨 처음 온 사람이 이야기를 놓치지 않게 했고, 헷갈리던 '연습 도구'를 없앴어요 <!-- EN The bottom menu now stays hidden on FIRE Survivor's title and story screens so newcomers don't skip the story by accident, and the confusing practice tools are gone. -->
+
 ## v2026.12.27-1 — 2026-12-27
 
 [이 버전 보기](https://1cd93a10.my-fire-portfolio.pages.dev) · 커밋 `df9b191`

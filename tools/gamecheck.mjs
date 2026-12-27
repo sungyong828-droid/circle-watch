@@ -28,7 +28,7 @@ const MOCK = `(() => {
       m.calls++;
       if (m.rest) return Promise.resolve(new Response(JSON.stringify({ error: 'rest', until: m.at + (Date.now() - t0) + 9 * 3600e3 }), { status: 503 }));
       const now = m.at + (Date.now() - t0), q = {};
-      for (const s of decodeURIComponent(url.split('s=')[1]).split(',')) { const p = m.px[s] ?? 10; q[s] = { p, prev: p * 0.985, cur: /K[SQ]$/.test(s) ? 'KRW' : 'USD', t: now - 1500, open: m.open, rt: true, halt: false, ex: 'NMS', name: s, got: now - 300, ...(m.ext ? { ext: { p: p * 1.01, k: 'post' } } : {}) }; }
+      for (const s of decodeURIComponent(url.split('s=')[1].split('&')[0]).split(',')) { const p = m.px[s] ?? 10; q[s] = { p, prev: p * 0.985, cur: /K[SQ]$/.test(s) ? 'KRW' : 'USD', t: now - 1500, open: m.open, rt: true, halt: false, ...(m.open && url.includes('&b=' + encodeURIComponent(s)) ? { book: { a: [1, 2, 3, 4, 5].map((i) => [p + i * 100, i * 1111]), b: [0, 1, 2, 3, 4].map((i) => [p - i * 100, 5000 - i * 900]) } } : {}), ex: 'NMS', name: s, got: now - 300, ...(m.ext ? { ext: { p: p * 1.01, k: 'post' } } : {}) }; }
       return Promise.resolve(new Response(JSON.stringify({ now, q, fx: { r: 1450, t: now - 1000, got: now } }), { status: 200, headers: m.load ? { 'x-game-load': '1' } : {} }));
     }
     if (!${REAL} && url.startsWith('/api/game/rank')) return new Promise((r) => setTimeout(r, 200)).then(() => {
@@ -121,9 +121,9 @@ async function run(width, lang, part) {
     await send('Page.navigate', { url: `${BASE}/game?lang=${lang}` }, s); await until(`document.querySelector('#panel button')`, '첫 화면'); // 저장값을 넣으려면 먼저 이 주소에 있어야 한다
     const type = (q) => ev(`(() => { const i = document.getElementById('find'); i.value = ${JSON.stringify(q)}; i.dispatchEvent(new Event('input')); })()`);
     if (part === 'story') {
-    await go(null); await until(`!document.querySelector('.talking')`, '첫 대사'); await look('01-title');
-    await click('#panel .go'); await sleep(300); await click('#panel .go'); await click('#panel .go'); await click('#panel .go'); await click('#panel .go'); await until(`document.querySelector('.guest-in')`, '부장님 등장'); await sleep(2600); await look('02-boss');
-    for (let i = 0; i < 9 && !(await ev(`!!document.querySelector('#menu [aria-current]')`)); i++) { await click('#panel .go'); await sleep(120); } await until(`document.querySelector('#menu [aria-current]')`, '게임 시작'); await sleep(1500); await look('03-home');
+    await go(null); await until(`!document.querySelector('.talking')`, '첫 대사'); await ok(`document.getElementById('menu').hidden && document.querySelector('#panel a[href^="/"]')`, '첫 화면에는 메뉴가 없고 나가는 길이 있어야 함'); await look('01-title');
+    await click('#panel .go'); await sleep(300); await click('#panel .go'); await click('#panel .go'); await click('#panel .go'); await click('#panel .go'); await until(`document.querySelector('.guest-in')`, '부장님 등장'); await sleep(2600); await ok(`document.getElementById('menu').hidden`, '이야기 중에는 메뉴가 없어야 함'); await look('02-boss');
+    for (let i = 0; i < 9 && !(await ev(`!!document.querySelector('#menu [aria-current]')`)); i++) { await click('#panel .go'); await sleep(120); } await until(`document.querySelector('#menu [aria-current]')`, '게임 시작'); await sleep(1500); await ok(`!document.querySelector('#panel details') && document.getElementById('exit').getBoundingClientRect().height >= 44`, '연습 도구는 없고 나가기 단추가 있어야 함'); await look('03-home');
     // 검색
     await click('#panel .go'); await until(`document.querySelectorAll('.item').length >= 5 && !/…/.test(document.querySelector('.item .n').textContent)`, '예시 종목과 가격'); await look('04-search');
     await type(lang === 'en' ? 'apple' : '애플'); await until(`[...document.querySelectorAll('.item')].slice(0, 2).some((x) => /AAPL/.test(x.textContent))`, '애플 검색'); await look('05-result');
@@ -135,13 +135,23 @@ async function run(width, lang, part) {
     await type('AAPL'); await until(`[...document.querySelectorAll('.item')].some((x) => /AAPL/.test(x.textContent))`, 'AAPL 검색'); await ev(`[...document.querySelectorAll('.item')].find((x) => / AAPL ·|^AAPL|AAPL ·/.test(x.textContent)).click()`);
     await until(`document.querySelector('.badge.live')`, '실시간 표시'); await sleep(900); await look('07-stock');
     await ev(`(() => { const r = document.getElementById('share'); r.value = 95; r.dispatchEvent(new Event('input')); })()`); await sleep(1800); await ok(`document.querySelector('.scene.sweating')`, '90% 넘으면 땀'); await look('08-sweat');
-    await ev(`document.querySelectorAll('.card .quick button')[3].click()`); await sleep(200); await click('.card > .btn.go'); await until(`document.querySelector('.own') && !document.querySelector('.own').hidden`, '사기'); await sleep(400); await ok(`JSON.parse(localStorage.getItem('fpg.save.v1')).cash === 0`, '전부 사면 현금 0'); await look('09-bought');
+    // 호가: 줄 고르기 → 살 수 없는 가격이면 까닭과 '맞추기' → 지금 가격으로
+    await ev(`[...document.querySelectorAll('.bk-row')].at(-1).click()`); await sleep(200); await ok(`document.querySelector('[data-side="buy"]').disabled && document.querySelector('.stop .btn')`, '현재가보다 싼 가격은 바로 못 사고 까닭이 보여야 함'); await look('08-far');
+    await click('.stop:not(#practice) .btn'); await sleep(200); await ok(`!document.querySelector('[data-side="buy"]').disabled && document.querySelector('.bk-row[aria-pressed="true"]')`, '맞추면 살 수 있어야 함'); await click('.at .btn');
+    await ev(`document.querySelectorAll('.ticket .quick button')[3].click()`); await sleep(200); await click('[data-side="buy"]'); await until(`document.querySelector('.own') && !document.querySelector('.own').hidden`, '사기'); await sleep(400); await ok(`JSON.parse(localStorage.getItem('fpg.save.v1')).cash === 0`, '전부 사면 현금 0'); await look('09-bought');
     // 60% 오르면 칭호 상승
     await ev(`__m.px.AAPL = 400`); await until(`document.querySelector('.band.on')`, '칭호 상승 띠', 100); await sleep(350); await look('10-levelup');
-    await ev(`document.querySelector('[data-side="sell"]').click()`); await sleep(1600); await look('11-sell');
-    await click('.card > .sellgo'); await until(`document.querySelector('.own').hidden`, '전부 팔기'); await ok(`Object.keys(JSON.parse(localStorage.getItem('fpg.save.v1')).pos).length === 0`, '전부 팔면 남는 주식 없음');
+    await ev(`document.querySelectorAll('.ticket .quick button')[3].click()`); await sleep(1600); await look('11-sell');
+    await click('[data-side="sell"]'); await until(`document.querySelector('.own').hidden`, '전부 팔기'); await ok(`Object.keys(JSON.parse(localStorage.getItem('fpg.save.v1')).pos).length === 0`, '전부 팔면 남는 주식 없음');
+    // 한국 종목: 5단계 호가. 살 때는 가장 싼 '팔려는 가격', 팔 때는 가장 비싼 '사려는 가격'
+    const pos = () => ev(`JSON.parse(localStorage.getItem('fpg.save.v1'))`);
+    await ev(`__m.at = Date.parse('2026-12-29T02:00:00Z')`); // 한국장이 열린 시각
+    await ev(`document.querySelectorAll('#menu button')[1].click()`); await until(`document.getElementById('find')`, '검색 칸'); await type('005930'); await until(`[...document.querySelectorAll('.item')].some((x) => /005930/.test(x.textContent))`, '삼성전자 검색'); await ev(`[...document.querySelectorAll('.item')].find((x) => /005930/.test(x.textContent)).click()`);
+    await until(`document.querySelectorAll('.bk-row').length === 10`, '호가 10줄'); await sleep(500); await look('13-book'); await ev(`document.querySelectorAll('.bk-row')[2].click()`); await sleep(200); await look('13-pick');
+    await click('[data-side="buy"]'); await until(`document.querySelector('.own') && !document.querySelector('.own').hidden`, '호가로 매수'); { const b = (await pos()).log[0]; if (b.p !== 80100) report('동작이 다름', '비싼 호가를 골라도 가장 싼 80,100원에 사야 함: ' + b.p, where); }
+    await ev(`(() => { const i = document.getElementById('amt'); i.value = '1000000'; i.dispatchEvent(new Event('input')); })()`); await sleep(300); await click('[data-side="sell"]'); await sleep(900); { const b = (await pos()).log[0]; if (b.k !== 'sell' || b.p !== 80000 || Math.abs(b.a - 999000) > 2000) report('동작이 다름', '100만원어치를 80,000원에 팔아야 함: ' + JSON.stringify(b), where); }
     // 닫힌 장
-    await ev(`__m.at = Date.parse('2026-12-26T05:00:00Z'); __m.open = false; __m.ext = true`); await until(`document.querySelector('.badge.shut')`, '장 마감 표시', 100); await sleep(600); await ok(`document.querySelector('.card > .btn.go').disabled`, '닫힌 장에는 못 사게'); await look('12-closed');
+    await ev(`__m.at = Date.parse('2026-12-26T05:00:00Z'); __m.open = false; __m.ext = true`); await until(`document.querySelector('.badge.shut')`, '장 마감 표시', 100); await sleep(600); await ok(`document.querySelector('[data-side="buy"]').disabled`, '닫힌 장에는 못 사게'); await look('12-closed');
     }
     // 화면이 가려지면 멈춤
     if (part === 'pause') {
@@ -153,7 +163,7 @@ async function run(width, lang, part) {
     // 하루 몫을 다 써서 쉬는 날: 안내가 보이고, 못 사고, 서버를 다시 부르지 않는다
     if (part === 'rest') {
     await go(SAVE(1e8)); await ev(`document.querySelectorAll('#menu button')[1].click()`); await until(`document.querySelector('.item')`, '예시 종목'); await ev(`[...document.querySelectorAll('.item')].find((x) => /AAPL/.test(x.textContent)).click()`); await until(`document.querySelector('.badge.live')`, '실시간 표시');
-    await ev(`__m.rest = true`); await until(`/쉬어요|taking a break/.test(document.querySelector('.stop:not(#practice)')?.textContent || '')`, '쉬는 날 안내', 130); await ok(`document.querySelector('.card > .btn.go').disabled`, '쉬는 날에는 못 사게'); await sleep(500); await look('17-rest');
+    await ev(`__m.rest = true`); await until(`[...document.querySelectorAll('.stop')].some((x) => /쉬어요|taking a break/.test(x.textContent))`, '쉬는 날 안내', 130); await ok(`document.querySelector('[data-side="buy"]').disabled`, '쉬는 날에는 못 사게'); await sleep(500); await look('17-rest');
     const c1 = await ev('__m.calls'); await sleep(11500); if ((await ev('__m.calls')) !== c1) report('동작이 다름', '쉬는 날인데 서버를 계속 부름', where);
     }
     // 아이디로 참가 → 코드 확인 → 서버 체결 → 새로 고쳐도 그대로 → 나가기 → 되찾기. 혼자 하던 기록은 바뀌지 않아야 한다
@@ -166,7 +176,7 @@ async function run(width, lang, part) {
     await press('/적어 뒀어요|wrote it down/'); await ok(`document.querySelector('.acc-code')`, '한 번 더 물어봐야 함'); await press('/적어 뒀어요|wrote it down/'); await until(`document.querySelector('.rk-me')`, '내 순위', 280); await sleep(900); await look('32-rank'); // 신고: 두 번 눌러야 보내고, 하루 몫을 다 쓰면 까닭을 알려 준다
     await press('/아이디 신고하기|Report an offensive/'); await until(`document.querySelector('.rk-x')`, '신고 단추'); await ev(`document.querySelectorAll('.rk-x')[0].click()`); await ok(`!window.__m.told && document.querySelector('.rk-x.go')`, '한 번 누르면 묻기만'); await look('33-report'); await ev(`document.querySelector('.rk-x.go').click()`); await until(`document.querySelector('.rk-x:disabled')`, '신고됨'); await ev(`document.querySelectorAll('.rk-x')[1].click(); document.querySelector('.rk-x.go').click()`); await until(`!document.querySelector('.rk-x') && window.__m.told.size === 1`, '신고 한도');
     await ev(`document.querySelectorAll('#menu button')[1].click()`); await until(`document.querySelector('.item')`, '예시 종목'); await ev(`[...document.querySelectorAll('.item')].find((x) => /AAPL/.test(x.textContent)).click()`); await until(`document.querySelector('.badge.live')`, '실시간 표시');
-    await click('.card > .btn.go'); await until(`document.querySelector('.own') && !document.querySelector('.own').hidden`, '서버에서 사기'); await ok(`JSON.parse(localStorage.getItem('fpg.rank.v1')).state.cash === 5e7`, '서버 기록 현금 5천만원'); await ok(`JSON.parse(localStorage.getItem('fpg.save.v1')).cash === 77e6`, '혼자 하던 기록은 그대로'); await sleep(600); await look('33-bought');
+    await click('[data-side="buy"]'); await until(`document.querySelector('.own') && !document.querySelector('.own').hidden`, '서버에서 사기'); await ok(`JSON.parse(localStorage.getItem('fpg.rank.v1')).state.cash === 5e7`, '서버 기록 현금 5천만원'); await ok(`JSON.parse(localStorage.getItem('fpg.save.v1')).cash === 77e6`, '혼자 하던 기록은 그대로'); await sleep(600); await look('33-bought');
     await send('Page.navigate', { url: `${BASE}/game?lang=${lang}` }, s); await sleep(600); await until(`document.querySelector('.mine') && /AAPL|애플|Apple/.test(document.getElementById('panel').textContent)`, '새로 고쳐도 내 기록'); await ok(`!/월급 500|Get a ₩5/.test(document.getElementById('panel').textContent)`, '참가 중에는 월급 단추가 없어야 함'); await sleep(700); await look('34-home');
     await click('.mine'); await until(`document.querySelector('.acc')`, '내 아이디'); await look('35-mine'); await press('/나가기|Sign out/'); await sleep(200); await look('36-out'); await press('/^나가기$|^Sign out$/'); await until(`document.querySelector('.rk-top') && !localStorage.getItem('fpg.rank.v1')`, '나가기'); await ok(`/7,700|77M|77\.0M/.test(document.getElementById('g-total').textContent) || /7,700|77/.test(document.getElementById('stat').textContent)`, '혼자 하던 기록으로 돌아오기');
     await press('/이미 아이디|already have/'); await until(`document.getElementById('acc-in')`, '코드 칸'); await put('FIRE-2222-3333-4444'); await press('/이어서|Continue/'); await until(`document.querySelector('.acc-msg').textContent`, '틀린 코드 안내'); await look('37-back');
@@ -208,8 +218,6 @@ async function run(width, lang, part) {
     const L = Date.parse('2026-12-28T15:00:00Z');
     await go(SAVE(23456789, { pos: { 'SOXL': { n: 'Direxion Daily Semiconductor Bull 3X Shares', q: 5000, cost: 3e8, last: 58000 }, '005930.KS': { n: '삼성전자', q: 1234.567, cost: 9e7, last: 80000 }, 'AAPL': { n: 'Apple Inc.', q: 100.1234, cost: 4e7, last: 362500 } }, log: [{ t: L, k: 'sell', s: 'NVDA', n: 'NVIDIA', q: 12.5, p: 180, a: 3259237, f: 3262, g: -120000 }, { t: L - 9e5, k: 'pay', a: 5e6 }, { t: L - 9e6, k: 'buy', s: '005930.KS', n: '삼성전자', q: 1234.567, p: 80000, a: 9e7, f: 89910 }] }));
     await ev(`document.querySelectorAll('details').forEach((d) => { d.open = true; })`); await until(`!/…/.test(document.querySelector('.item .n').textContent)`, '보유 가격'); if (lang === 'en') await until(`!/삼성/.test(document.getElementById('panel').textContent)`, '한국 종목의 영어 이름', 80); await look('13-holding');
-    const before = await ev(`document.getElementById('h-ret').textContent`); await ev(`[...document.querySelectorAll('details .btn')][0].click()`); await sleep(700); const after = await ev(`document.getElementById('h-ret').textContent`); if (before !== after) report('동작이 다름', `월급 뒤 수익률이 바뀜 ${before}→${after}`, where);
-    await ev(`[...document.querySelectorAll('details .btn')].at(-1).click()`); await sleep(1000); await look('14-reset'); await ev(`document.querySelector('dialog .btn').click()`);
     await ev(`document.querySelectorAll('#menu button')[2].click()`); await sleep(900); await look('15-cal'); await ev(`document.querySelectorAll('#menu button')[3].click()`); await sleep(900); await look('16-rank');
     }
     if (part === 'level') for (const [i, c] of [[1, 1.6e8], [2, 4e8], [3, 9e8], [4, 2.1e9]]) { await go(SAVE(c)); await sleep(1700); await look('2' + i + '-level'); }

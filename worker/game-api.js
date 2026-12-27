@@ -4,6 +4,7 @@
 // - 받은 글자는 정해진 종목 형식만 통과하고, 주소는 아래에 적힌 곳으로만 만든다.
 // - p(체결·평가에 쓰는 가격)는 정규장 가격만. 장 전·장 후·넥스트레이드 가격은 ext 에 따로 넣어 참고로만 쓴다.
 import { krNum, usdKrw, yahooSym } from './news-proxy.js';
+import { cleanBook } from '../assets/game-book.js';
 import { session } from '../assets/game-market.js';
 import { US_FILES, parseUs } from './us-list.js';
 
@@ -77,6 +78,13 @@ async function krQuotes(syms, now) {
   return out;
 }
 
+/** 한국 종목의 5단계 호가(네이버 증권). 못 받거나 이상하면 null → 화면도 체결도 지금 가격만 쓴다 */
+async function krBook(sym) {
+  const j = await get(`https://m.stock.naver.com/api/stock/${sym.slice(0, 6)}/askingPrice`, 4000).catch(() => null);
+  const L = (x) => (Array.isArray(x) ? x : []).map((r) => [krNum(r?.price), krNum(r?.count) || 0]).filter((r) => r[0] > 0);
+  return j && { a: L(j.sellInfo).sort((x, y) => x[0] - y[0]), b: L(j.buyInfos).sort((x, y) => y[0] - x[0]) };
+}
+
 /** 순위 계산용: 여러 종목의 정규장 가격을 한꺼번에. 한국은 장중에 네이버(100개씩), 나머지는 Yahoo(20개씩). { q: { 종목: 가격 }, fx } */
 export async function bulkPrices(syms, now = Date.now()) {
   const q = {}, live = session('KR', now).open, kr = live ? syms.filter((s) => KR_RE.test(s)) : [], rest = syms.filter((s) => (US_RE.test(s) || KR_RE.test(s)) && !kr.includes(s));
@@ -98,8 +106,8 @@ async function cached(cache, k) {
 }
 const store = (cache, ctx, k, v) => ctx.waitUntil(cache.put(cacheKey(k), new Response(JSON.stringify({ at: Date.now(), v }), { headers: { 'cache-control': `public, max-age=${KEEP_MS / 1000}` } })).catch(() => {}));
 
-/** 형식을 확인한 종목들의 가격과 환율. 화면(/quote)과 서버 체결(/order)이 같은 값을 쓴다 */
-export async function quotesFor(syms, cache, ctx) {
+/** 형식을 확인한 종목들의 가격과 환율. 화면(/quote)과 서버 체결(/order)이 같은 값을 쓴다. book = 호가도 함께 받을 한국 종목 하나 */
+export async function quotesFor(syms, cache, ctx, book = null) {
   const q = {}, miss = [];
   const us = syms.some((s) => !KR_RE.test(s));
   const [, fxHit] = await Promise.all([
@@ -107,22 +115,25 @@ export async function quotesFor(syms, cache, ctx) {
     us ? cached(cache, 'fx') : null,
   ]);
   const now = Date.now(), kr = miss.filter((s) => KR_RE.test(s)), en = miss.filter((s) => !KR_RE.test(s));
-  const [K, U, F] = await Promise.all([
+  const want = book && KR_RE.test(book) && syms.includes(book) ? book : null;
+  const [K, U, F, B] = await Promise.all([
     kr.length ? krQuotes(kr, now) : {},
     Promise.all(en.map((s) => usQuote(s, now))),
     us && !fxHit ? usdKrw().then((x) => ({ r: x.rate, t: Date.parse(x.time), got: now })).catch(() => null) : fxHit,
+    want ? cached(cache, 'b/' + want).then(async (c) => { if (c) return c; const b = await krBook(want); if (b) store(cache, ctx, 'b/' + want, b); return b; }) : null,
   ]);
   Object.assign(q, K); en.forEach((s, i) => { q[s] = U[i]; });
   for (const s of miss) if (!q[s].err) store(cache, ctx, 'q/' + s, q[s]);
+  if (want && !q[want].err) { const b = cleanBook(B, q[want].p); if (b) q[want] = { ...q[want], book: b }; }
   const fx = F && F.r > 500 && F.r < 5000 ? F : null;
   if (fx && !fxHit) store(cache, ctx, 'fx', fx);
   return { q, fx };
 }
-// GET /api/game/quote?s=005930.KS,SOXL
+// GET /api/game/quote?s=005930.KS,SOXL&b=005930.KS (b = 호가도 볼 종목, 한국만)
 export async function gameQuote(url, cache, ctx) {
   const syms = parseSyms(url.searchParams.get('s'));
   if (!syms) return json({ error: 'bad symbol' }, 400);
-  const r = await quotesFor(syms, cache, ctx);
+  const r = await quotesFor(syms, cache, ctx, url.searchParams.get('b'));
   return json({ now: Date.now(), ...r });
 }
 

@@ -4,11 +4,12 @@
 const [SYM = '005930.KS', BASE = 'https://test.my-fire-portfolio.pages.dev'] = process.argv.slice(2);
 if (new URL(BASE).hostname === 'my-fire-portfolio.pages.dev') { console.error('실제 사이트에서는 돌리지 않아요.'); process.exit(2); }
 const sleep = (t) => new Promise((r) => setTimeout(r, t)), oid = () => crypto.randomUUID().replaceAll('-', '');
-let bad = 0, cookie = ''; const ok = (c, t, x = '') => { if (!c) bad++; console.log((c ? '✅ ' : '❌ ') + t, x); return c; };
+const KR = /\.K[SQ]$/.test(SYM); let bad = 0, cookie = ''; const ok = (c, t, x = '') => { if (!c) bad++; console.log((c ? '✅ ' : '❌ ') + t, x); return c; };
 const call = async (act, body, ck = cookie) => { const r = await fetch(`${BASE}/api/game/${act}`, { method: body ? 'POST' : 'GET', headers: { cookie: ck, ...(body ? { 'content-type': 'application/json', origin: BASE } : {}) }, body: body && JSON.stringify(body) }); return { s: r.status, j: await r.json().catch(() => null), ck: r.headers.getSetCookie().map((x) => x.split(';')[0]).join('; ') }; };
 const late = []; let q;
-for (let i = 0; i < 4; i++) { const r = await call('quote?s=' + SYM); q = r.j?.q?.[SYM]; if (q) late.push(Math.round((r.j.now - q.t) / 1000)); if (i < 3) await sleep(4000); }
+for (let i = 0; i < 4; i++) { const r = await call('quote?s=' + SYM + (KR ? '&b=' + SYM : '')); q = r.j?.q?.[SYM]; if (q) late.push(Math.round((r.j.now - q.t) / 1000)); if (i < 3) await sleep(4000); }
 if (!ok(q?.open, '장이 열려 있고 시세가 온다', q ? `${q.p} ${q.cur}, 마지막 거래 ${late.join('·')}초 전` : '시세 없음')) { console.log('장이 닫혀 있으면 체결을 확인할 수 없어요.'); process.exit(1); }
+const bk = q.book; if (KR) ok(bk && bk.a[0]?.[0] > bk.b[0]?.[0] && Math.abs(bk.a[0][0] / q.p - 1) < 0.02, '진짜 호가가 온다', bk ? `팔려는 가격 ${bk.a.map((x) => x[0]).join('·')} / 사려는 가격 ${bk.b.map((x) => x[0]).join('·')}, 지금 가격 ${q.p}` : '호가 없음(지금 가격으로 체결)');
 const nick = '점검용' + Math.random().toString(36).slice(2, 8), J = await call('join', { nick });
 if (!ok(J.j?.ok && J.j.me.state.cash === 1e8, '가입하면 1억원에서 시작', J.j?.why || nick)) process.exit(1);
 cookie = J.ck;
@@ -19,6 +20,7 @@ const won = (b.j.r.price * (q.cur === 'USD' ? b.j.fx.r : 1)) * h.q; ok(Math.abs(
 const d = await call('order', { oid: id, side: 'buy', sym: SYM, amount: 5e7 }); ok(d.j?.me?.state.cash === 5e7, '같은 주문을 두 번 보내도 한 번만 처리');
 const over = await call('order', { oid: oid(), side: 'buy', sym: SYM, amount: 9e15, cash: 9e15, price: 1 }); ok(!over.j?.ok && over.j?.me?.state.cash === 5e7, '가진 돈보다 많이 사기 거절', over.j?.why);
 const cheap = await call('order', { oid: oid(), side: 'buy', sym: SYM, amount: 1e6, price: 1, quote: { p: 1 } }); ok(!cheap.j?.ok || Math.abs(cheap.j.r.price / q.p - 1) < 0.02, '가격을 조작해 보내도 서버 시세로 체결', cheap.j?.r?.price ?? cheap.j?.why);
+const low = await call('order', { oid: oid(), side: 'buy', sym: SYM, amount: 1e6, limit: Math.round(q.p * 0.95 * 100) / 100 }); ok(low.j?.why === 'moved', '지금보다 5% 싼 가격을 고르면 체결되지 않음', low.j?.why);
 const wrong = await call('order', { oid: oid(), side: 'buy', sym: "X'; DROP", amount: 1e6 }); ok(!wrong.j?.ok, '이상한 종목코드 거절', wrong.j?.why || wrong.s);
 const no = await call('order', { oid: oid(), side: 'sell', sym: SYM, ratio: 1 }, ''); ok(!no.j?.ok, '로그인하지 않은 주문 거절', no.j?.why || no.s);
 const s = await call('order', { oid: oid(), side: 'sell', sym: SYM, ratio: 0.5 }), q0 = cheap.j?.me?.state.pos[SYM]?.q ?? h.q; ok(s.j?.ok && Math.abs(s.j.me.state.pos[SYM].q / q0 - 0.5) < 1e-3 && s.j.me.state.cash > 7e7, '절반 팔기', s.j?.ok ? `남은 ${s.j.me.state.pos[SYM].q}주, 현금 ${s.j.me.state.cash.toLocaleString()}` : s.j?.why);
