@@ -1,6 +1,7 @@
 // 게임 주소(/api/game/*) 전용 요청 제한 — 위쪽 functions/api/_middleware.js 의 공통 보호(같은 사이트만·분당 300회)에 더해 더 좁게 막는다.
 // 화면을 열어 두면 10초에 한 번이라 한 사람은 분당 20회 안쪽이다. 같은 인터넷(회사·카페)을 여럿이 써도 되게 여유를 둔다.
 import { budget, nextReset } from '../../../worker/game-budget.js';
+import { isOpen } from '../../../worker/game-open.js';
 import { netOf } from '../../../worker/game-guard.js';
 import { PROD_HOST } from '../../../worker/site-headers.js';
 
@@ -30,6 +31,7 @@ const use = budget();
 const COUNTED = new Set([PROD_HOST, 'localhost']);
 
 export async function onRequest({ request, env, next, waitUntil }) {
+  if (!isOpen(env)) return new Response(JSON.stringify({ ok: false, why: 'off', error: 'closed' }), { status: 503, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } }); // 게임을 내려 둔 동안: 저장소를 읽지도 쓰지도 않는다
   const url = new URL(request.url), name = url.pathname.split('/')[3] || '', max = Object.hasOwn(PER_MIN, name) ? PER_MIN[name] : 0;
   if (!max || url.pathname.split('/').length > 4) return new Response('not found', { status: 404 });
   const allow = WRITES.has(name) ? ['POST'] : ['GET', 'HEAD'];
