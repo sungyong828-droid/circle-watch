@@ -798,7 +798,7 @@ def biz_page(B, all_biz):
     return page(B['slug'], title, desc, body, ld)
 
 # ---------------------------------------------------------------- 이용 안내·면책 · 개인정보 처리방침(앱 스토어 등록에도 쓰는 주소: /terms · /privacy)
-LEGAL_DATE = '2026-12-28'  # 게임이 들어가는 판. 실제 배포하는 날로 맞춘다
+LEGAL_DATE = '2026-12-27'  # 게임이 들어가는 판. 실제 배포하는 날로 맞춘다
 
 
 def _legal(slug, title, desc, sections, en_note):
