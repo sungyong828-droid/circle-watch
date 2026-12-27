@@ -37,8 +37,23 @@ if LAB:
     for f in ['game-lab.js', 'game-lab.css', 'game-lab-practice.js']:
         shutil.copy(os.path.join(ROOT, 'lab', f), os.path.join(DIST, 'assets', f))
 
+# 게임 공개 스위치(worker/game-open.js): 닫혀 있으면 실제 사이트에서 홈 입구를 빼고 /game 은 '준비 중' 안내로 바꾼다. 테스트 사이트(LAB)는 항상 열어 둔다
+_open = re.search(r'export const GAME_OPEN = (true|false);', open(os.path.join(ROOT, 'worker', 'game-open.js'), encoding='utf-8').read()).group(1) == 'true'
+GAME_CLOSED = not _open and not LAB
+if GAME_CLOSED:
+    shutil.copy(os.path.join(ROOT, 'game-closed.html'), os.path.join(DIST, 'game.html'))
+    _p = os.path.join(DIST, 'index.html')
+    _t, _n = re.subn(r'[ \t]*<a class="game-in" id="game-in".*?</a>\r?\n', '', open(_p, encoding='utf-8').read(), flags=re.S)
+    assert _n == 1, '홈의 게임 입구를 찾지 못했어요'
+    open(_p, 'w', encoding='utf-8').write(_t)
+    print('게임: 닫힘(실제 사이트에는 준비 중 안내만)')
+
 app = os.path.join(DIST, 'assets', 'app.js')
 s = open(app, encoding='utf-8').read()
+if GAME_CLOSED:  # '홈 화면 편집' 목록에서도 뺀다
+    s, _a = re.subn(r"\n    \['game', \(\) => .*?\['game-in'\].*?\],(?=\n)", '', s)
+    s, _b = re.subn(r"(const DEFAULT_ORDER = \[[^\]]*)'game', ", r'\1', s)
+    assert (_a, _b) == (1, 1), '홈 화면 편집 목록에서 게임을 빼지 못했어요'
 s = re.sub(r"const NEWS_API = ON_PAGES \? '/api' : '[^']*';", "const NEWS_API = '/api';", s)
 s = re.sub(r"const DATA_FALLBACK = '[^']*';", "const DATA_FALLBACK = '';", s)
 open(app, 'w', encoding='utf-8').write(s)
