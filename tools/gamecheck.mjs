@@ -28,7 +28,7 @@ const MOCK = `(() => {
       m.calls++;
       if (m.rest) return Promise.resolve(new Response(JSON.stringify({ error: 'rest', until: m.at + (Date.now() - t0) + 9 * 3600e3 }), { status: 503 }));
       const now = m.at + (Date.now() - t0), q = {};
-      for (const s of decodeURIComponent(url.split('s=')[1].split('&')[0]).split(',')) { const p = m.px[s] ?? 10; q[s] = { p, prev: p * 0.985, cur: /K[SQ]$/.test(s) ? 'KRW' : 'USD', t: now - 1500, open: m.open, rt: true, halt: false, ...(m.open && url.includes('&b=' + encodeURIComponent(s)) ? { book: { a: [1, 2, 3, 4, 5].map((i) => [p + i * 100, i * 1111]), b: [0, 1, 2, 3, 4].map((i) => [p - i * 100, 5000 - i * 900]) } } : {}), ex: 'NMS', name: s, got: now - 300, ...(m.ext ? { ext: { p: p * 1.01, k: 'post' } } : {}) }; }
+      for (const s of decodeURIComponent(url.split('s=')[1].split('&')[0]).split(',')) { const p = m.px[s] ?? 10; q[s] = { p, prev: p * 0.985, cur: /K[SQ]$/.test(s) ? 'KRW' : 'USD', t: now - 1500, open: m.open, rt: true, halt: false, ex: 'NMS', name: s, got: now - 300, ...(m.ext ? { ext: { p: p * 1.01, k: 'post' } } : {}) }; }
       return Promise.resolve(new Response(JSON.stringify({ now, q, fx: { r: 1450, t: now - 1000, got: now } }), { status: 200, headers: m.load ? { 'x-game-load': '1' } : {} }));
     }
     if (!${REAL} && url.startsWith('/api/game/rank')) return new Promise((r) => setTimeout(r, 200)).then(() => {
@@ -135,7 +135,7 @@ async function run(width, lang, part) {
     await type('AAPL'); await until(`[...document.querySelectorAll('.item')].some((x) => /AAPL/.test(x.textContent))`, 'AAPL 검색'); await ev(`[...document.querySelectorAll('.item')].find((x) => / AAPL ·|^AAPL|AAPL ·/.test(x.textContent)).click()`);
     await until(`document.querySelector('.badge.live')`, '실시간 표시'); await sleep(900); await look('07-stock');
     await ev(`(() => { const r = document.getElementById('share'); r.value = 95; r.dispatchEvent(new Event('input')); })()`); await sleep(1800); await ok(`document.querySelector('.scene.sweating')`, '90% 넘으면 땀'); await look('08-sweat');
-    // 호가: 줄 고르기 → 살 수 없는 가격이면 까닭과 '맞추기' → 지금 가격으로
+    // 가격 줄: 고르기 → 살 수 없는 가격이면 까닭과 '맞추기' → 지금 가격으로
     await ev(`[...document.querySelectorAll('.bk-row')].at(-1).click()`); await sleep(200); await ok(`document.querySelector('[data-side="buy"]').disabled && document.querySelector('.stop .btn')`, '현재가보다 싼 가격은 바로 못 사고 까닭이 보여야 함'); await look('08-far');
     await click('.stop:not(#practice) .btn'); await sleep(200); await ok(`!document.querySelector('[data-side="buy"]').disabled && document.querySelector('.bk-row[aria-pressed="true"]')`, '맞추면 살 수 있어야 함'); await click('.at .btn');
     await ev(`document.querySelectorAll('.ticket .quick button')[3].click()`); await sleep(200); await click('[data-side="buy"]'); await until(`document.querySelector('.own') && !document.querySelector('.own').hidden`, '사기'); await sleep(400); await ok(`JSON.parse(localStorage.getItem('fpg.save.v1')).cash === 0`, '전부 사면 현금 0'); await look('09-bought');
@@ -143,12 +143,12 @@ async function run(width, lang, part) {
     await ev(`__m.px.AAPL = 400`); await until(`document.querySelector('.band.on')`, '칭호 상승 띠', 100); await sleep(350); await look('10-levelup');
     await ev(`document.querySelectorAll('.ticket .quick button')[3].click()`); await sleep(1600); await look('11-sell');
     await click('[data-side="sell"]'); await until(`document.querySelector('.own').hidden`, '전부 팔기'); await ok(`Object.keys(JSON.parse(localStorage.getItem('fpg.save.v1')).pos).length === 0`, '전부 팔면 남는 주식 없음');
-    // 한국 종목: 5단계 호가. 살 때는 가장 싼 '팔려는 가격', 팔 때는 가장 비싼 '사려는 가격'
+    // 한국 종목: 살 때도 팔 때도 지금 가격으로
     const pos = () => ev(`JSON.parse(localStorage.getItem('fpg.save.v1'))`);
     await ev(`__m.at = Date.parse('2026-12-29T02:00:00Z')`); // 한국장이 열린 시각
     await ev(`document.querySelectorAll('#menu button')[1].click()`); await until(`document.getElementById('find')`, '검색 칸'); await type('005930'); await until(`[...document.querySelectorAll('.item')].some((x) => /005930/.test(x.textContent))`, '삼성전자 검색'); await ev(`[...document.querySelectorAll('.item')].find((x) => /005930/.test(x.textContent)).click()`);
-    await until(`document.querySelectorAll('.bk-row').length === 10`, '호가 10줄'); await sleep(500); await look('13-book'); await ev(`document.querySelectorAll('.bk-row')[2].click()`); await sleep(200); await look('13-pick');
-    await click('[data-side="buy"]'); await until(`document.querySelector('.own') && !document.querySelector('.own').hidden`, '호가로 매수'); { const b = (await pos()).log[0]; if (b.p !== 80100) report('동작이 다름', '비싼 호가를 골라도 가장 싼 80,100원에 사야 함: ' + b.p, where); }
+    await until(`document.querySelectorAll('.bk-row').length === 9`, '가격 9줄'); await sleep(500); await look('13-book'); await ev(`document.querySelectorAll('.bk-row')[2].click()`); await sleep(200); await look('13-pick');
+    await click('[data-side="buy"]'); await until(`document.querySelector('.own') && !document.querySelector('.own').hidden`, '지금 가격으로 매수'); { const b = (await pos()).log[0]; if (b.p !== 80000) report('동작이 다름', '비싼 가격을 골라도 지금 가격 80,000원에 사야 함: ' + b.p, where); }
     await ev(`(() => { const i = document.getElementById('amt'); i.value = '1000000'; i.dispatchEvent(new Event('input')); })()`); await sleep(300); await click('[data-side="sell"]'); await sleep(900); { const b = (await pos()).log[0]; if (b.k !== 'sell' || b.p !== 80000 || Math.abs(b.a - 999000) > 2000) report('동작이 다름', '100만원어치를 80,000원에 팔아야 함: ' + JSON.stringify(b), where); }
     // 닫힌 장
     await ev(`__m.at = Date.parse('2026-12-26T05:00:00Z'); __m.open = false; __m.ext = true`); await until(`document.querySelector('.badge.shut')`, '장 마감 표시', 100); await sleep(600); await ok(`document.querySelector('[data-side="buy"]').disabled`, '닫힌 장에는 못 사게'); await look('12-closed');

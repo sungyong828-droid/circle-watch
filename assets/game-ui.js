@@ -5,7 +5,7 @@ import { deal, ladder } from './game-book.js';
 import calendar from './game-calendar.js';
 import * as C from './game-core.js';
 import { D, T, clock, dayHm, hm, isEn, lang, num, pct, price, qty, setLang, span, won, wonFull } from './game-i18n.js';
-import { badge, booked, clockOf, errors, feed, fxRate, isOpen, now, pull, quotes, resting, sim, tried } from './game-feed.js';
+import { badge, clockOf, errors, feed, fxRate, isOpen, now, pull, quotes, resting, sim, tried } from './game-feed.js';
 import { clockOf as dayClock, kstDay, lifeOf, parse, until } from './game-life.js';
 import { marketOf, session } from './game-market.js';
 import { SLOW_MS, every, gap } from './game-pace.js';
@@ -52,7 +52,7 @@ addEventListener('storage', (ev) => { if (ev.key === KEY && ev.newValue && !sim.
 
 // ---------------------------------------------------------------- 지금 상태
 let view = started ? 'home' : 'title', sym = null, step = 0, busy = false;
-// 주문 칸: amount = 직접 적은 금액(null이면 비율 share로), limit = 고른 호가(null이면 지금 가격)
+// 주문 칸: amount = 직접 적은 금액(null이면 비율 share로), limit = 고른 가격(null이면 지금 가격)
 let amount = null, share = 50, limit = null;
 const fresh = () => { amount = null; share = 50; limit = null; };
 let level = C.level(C.total(G, quotes, fxRate())), shownTotal = null, R = {}; // R = 지금 화면에서 숫자만 바꿀 칸들
@@ -308,7 +308,7 @@ function vTrade(P) {
   run();
 }
 
-// ---------------------------------------------------------------- 주식: 종목 화면 = 왼쪽 호가, 오른쪽 주문 칸
+// ---------------------------------------------------------------- 주식: 종목 화면 = 왼쪽 가격 줄, 오른쪽 주문 칸
 function open(s) { fresh(); go('stock', { sym: s }); hello(); spark(s); }
 const holdVal = () => Math.round(C.posValue(G, sym, quotes, fxRate()));
 /** 지금 고른 금액·비율로 살 돈(원)과 팔 비율(0~1). 비율은 살 때 현금, 팔 때 보유 주식이 기준 */
@@ -352,21 +352,19 @@ function vStock(P) {
   input.addEventListener('focus', () => setTimeout(() => input.select(), 0));
   rng.addEventListener('input', () => pick(+rng.value));
   let lastP = null, flash = 0, drawn = '';
-  /** 호가 줄. 줄 구성이 그대로면 숫자만 바꾼다(누르는 도중에 단추가 사라지지 않게) */
+  /** 가격 줄. 줄 구성이 그대로면 숫자만 바꾼다(누르는 도중에 단추가 사라지지 않게) */
   const cells = [];
   function drawBook(q) {
-    const L = ladder(q, { fund }), key = L.map((x) => x.k + (x.n == null)).join();
+    const L = ladder(q, { fund }), key = L.map((x) => x.k).join();
     if (key !== drawn) {
       drawn = key; cells.length = 0;
-      put(book, L.map((x, i) => { const p = e('b'), n = e('small'), bar = e('i'), b = e('button', { type: 'button', class: 'bk-row ' + x.k, onclick: () => { const v = cells[i].v; limit = limit === v ? null : v; update(); } }, bar, e('em', {}, T('nowIs')), p, n); cells.push({ p, n, bar, b }); return b; }));
+      put(book, L.map((x, i) => { const p = e('b'), n = e('small'), b = e('button', { type: 'button', class: 'bk-row ' + x.k, onclick: () => { const v = cells[i].v; limit = limit === v ? null : v; update(); } }, p, n); cells.push({ p, n, b }); return b; }));
     }
-    const most = Math.max(1, ...L.map((x) => x.n || 0));
     L.forEach((x, i) => {
       const w = cells[i]; w.v = x.p;
-      text(w.p, price(x.p, q.cur).replace('원', '')); text(w.n, x.k === 'now' ? T('nowIs') : x.n == null ? '' : num(x.n));
-      w.bar.style.width = x.n ? Math.max(3, (x.n / most) * 100) + '%' : '0'; w.b.classList.toggle('last', x.k !== 'now' && x.p === q.p);
+      text(w.p, price(x.p, q.cur).replace('원', '')); text(w.n, x.k === 'now' ? T('nowIs') : '');
       w.b.setAttribute('aria-pressed', limit === x.p);
-      w.b.setAttribute('aria-label', `${x.k === 'now' ? T('nowIs') : T(x.k === 'ask' ? 'bookAsk' : 'bookBid')} ${price(x.p, q.cur)}${x.n == null ? '' : ', ' + qty(x.n)}`);
+      w.b.setAttribute('aria-label', `${x.k === 'now' ? T('nowIs') : T(x.k === 'ask' ? 'bookAsk' : 'bookBid')} ${price(x.p, q.cur)}`);
     });
   }
   function update() {
@@ -383,10 +381,9 @@ function vStock(P) {
     // 보유
     el1.own.hidden = !P0;
     if (P0) { const v = C.posValue(G, s, quotes, fxRate()), g = v / P0.cost - 1; put(el1.own, e('span', {}, `${T('holding')} ${qty(P0.q)}`), e('span', {}, won(v) + ' ', e('span', { class: tone(Math.round(g * 1e4)) }, pct(g)))); }
-    // 호가
-    const shut = !clockOf(s).open;
+    // 가격 줄
     drawBook(q);
-    text(src, !q || sim.on ? '' : q.book ? (shut ? T('bookLast') + ' ' : '') + T('bookSrc', { t: clock(q.got) }) : !kr ? T('bookUs') : Date.now() - (booked[s] || Infinity) > 3e3 ? T('bookNone') : ''); src.hidden = !q || sim.on;
+    text(src, !q || sim.on ? '' : T(kr ? 'bookKr' : 'bookUs')); src.hidden = !q || sim.on;
     // 주문 가격
     const B = deal('buy', q, limit), S = deal('sell', q, limit), p$ = (p) => price(p, q.cur), side$ = (k, D) => e('span', { class: k === 'buy' ? 'up' : 'down' }, `${T(k)} ${D.p == null ? '—' : p$(D.p)}`);
     const key = [limit, B.p, S.p, B.why, S.why, !P0, q?.cur, isEn()].join(); if (at.dataset.k !== key) { at.dataset.k = key; put(at, e('small', {}, T('at')), e('b', {}, limit == null ? T('atNow') : p$(limit)), limit == null ? q && e('div', {}, side$('buy', B), side$('sell', S)) : [e('div', {}, !B.why && side$('buy', B), !S.why && P0 && side$('sell', S)), btn(T('atReset'), () => { limit = null; update(); }, 'small')]); }
@@ -408,7 +405,7 @@ function vStock(P) {
     const F = w || !q || limit == null ? null : B.why === 'far' && (!P0 || S.why) ? ['farBuy', B.p] : S.why === 'far' && P0 && (cash < C.CONFIG.minOrder || B.why) ? ['farSell', S.p] : null;
     const fk = F ? F.join() + limit : ''; far.hidden = !F; if (far.dataset.k !== fk) { far.dataset.k = fk; put(far, F ? [T(F[0], { l: p$(limit), p: p$(F[1]) }), btn(T('useIt', { p: p$(F[1]) }), () => { limit = F[1]; update(); }, 'small')] : []); }
     // 장이 닫혔으면 금액을 고르기 전에 알 수 있게 주문 칸 맨 위에, 나머지 이유는 단추 아래에
-    const why = w || (B.why === 'empty' ? 'noask' : S.why === 'empty' && P0 ? 'nobid' : !rich ? 'broke' : amount != null && amount < C.CONFIG.minOrder ? 'min' : null);
+    const why = w || (!rich ? 'broke' : amount != null && amount < C.CONFIG.minOrder ? 'min' : null);
     const top = w === 'closed'; if (top !== (ticket.firstChild === el1.stop)) { if (top) ticket.prepend(el1.stop); else far.after(el1.stop); }
     reason(el1.stop, s, why);
   }
@@ -437,8 +434,8 @@ async function order(sd) {
   if (busy) return;
   busy = sd; R.update();
   const s = sym, amt = buyWon(), rt = sellPart(), lim = limit, on = ranked();
-  // 참가 중이면 서버가 새 가격과 호가를 확인해 체결하고, 혼자 할 때는 새로 받아 이 기기에서 같은 규칙으로 계산한다
-  const R0 = on ? await acc.order({ side: sd, sym: s, ...(sd === 'buy' ? { amount: amt } : { ratio: rt }), ...(lim == null ? {} : { limit: lim }) }) : (await pull([s], s), null);
+  // 참가 중이면 서버가 새 가격을 확인해 체결하고, 혼자 할 때는 새로 받아 이 기기에서 같은 규칙으로 계산한다
+  const R0 = on ? await acc.order({ side: sd, sym: s, ...(sd === 'buy' ? { amount: amt } : { ratio: rt }), ...(lim == null ? {} : { limit: lim }) }) : (await pull([s]), null);
   busy = false;
   if (on) { take(R0, s); if (R0.why === 'auth') return; if (R0.ok && (view !== 'stock' || sym !== s)) { if (view === 'home') render(); refresh(); return; } }
   if (view !== 'stock' || sym !== s) return;
@@ -460,7 +457,7 @@ async function order(sd) {
 /** 혼자 할 때의 체결. 서버(worker/game-account.js 의 order)와 같은 순서로 확인한다 */
 function solo(sd, s, amt, rt, lim) {
   const c = clockOf(s), q = quotes[s], why = C.canTrade(q, feed.fx, c), d = deal(sd, q, lim);
-  if (why || d.why) return { ok: false, why: why || (d.why === 'far' ? 'moved' : sd === 'buy' ? 'noask' : 'nobid') };
+  if (why || d.why) return { ok: false, why: why || (d.why === 'far' ? 'moved' : 'noprice') };
   const a = { sym: s, quote: { ...q, p: d.p }, fx: feed.fx, clock: c };
   return sd === 'buy' ? C.buy(G, { ...a, name: isEn() ? nameOf(s) : koNames.get(s) || nameOf(s), amount: amt }) : C.sell(G, { ...a, ratio: rt });
 }
@@ -496,13 +493,12 @@ async function beat() {
   let any = false;
   for (const [s, gapMs] of need) {
     const wait = gap({ mk: marketOf(s), q: quotes[s], err: errors[s], open: clockOf(s).open, gapMs, fails: feed.fail, visit, now: T1 }), age = tried[s] ? t - tried[s] : Infinity;
-    const noBook = view === 'stock' && s === sym && marketOf(s) === 'KR' && !quotes[s]?.book && t - (booked[s] || 0) > (clockOf(s).open ? 30e3 : 600e3); // 목록에서 가격만 받아 둔 종목은 호가를 따로 받는다
-    if (age >= wait || noBook) { any = true; soon.push(s); } else if (age >= wait / 2) soon.push(s); // 곧 받을 종목은 한 번에 같이 받아 요청 수를 줄인다
+    if (age >= wait) { any = true; soon.push(s); } else if (age >= wait / 2) soon.push(s); // 곧 받을 종목은 한 번에 같이 받아 요청 수를 줄인다
   }
   if (!any) return;
   running = true;
   const was = resting();
-  try { await pull(soon, view === 'stock' ? sym : null); } finally { running = false; }
+  try { await pull(soon); } finally { running = false; }
   onPrices();
   if (!was && resting()) say('guide', T('block.rest', { t: dayHm(feed.until, now()) }));
 }

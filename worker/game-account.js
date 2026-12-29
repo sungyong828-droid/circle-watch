@@ -214,8 +214,8 @@ export async function report(db, { token, body, ip, now, lab = false }) {
 }
 
 // ---------------------------------------------------------------- 체결
-/** body = { oid, side: 'buy'|'sell', sym, amount(살 때 원) | ratio(팔 때 0~1), limit(고른 호가, 없으면 지금 가격) }. quotesFor(syms) → { q, fx }
- *  살 때는 가장 싼 '팔겠다는 가격', 팔 때는 가장 비싼 '사겠다는 가격'으로 체결한다. 고른 가격보다 불리하면 체결하지 않는다. 가격은 늘 서버가 받은 것만 쓴다 */
+/** body = { oid, side: 'buy'|'sell', sym, amount(살 때 원) | ratio(팔 때 0~1), limit(고른 가격, 없으면 지금 가격) }. quotesFor(syms) → { q, fx }
+ *  살 때도 팔 때도 지금 가격으로 체결한다. 지금 가격이 고른 가격보다 불리하면 체결하지 않는다. 가격은 늘 서버가 받은 것만 쓴다 */
 export async function order(db, { token, body, now, quotesFor, bulk }) {
   const { oid, side, sym, amount, ratio, limit = null } = body || {};
   if (typeof oid !== 'string' || !OID.test(oid) || (side !== 'buy' && side !== 'sell') || !okLimit(limit)) return { ok: false, why: 'amount' };
@@ -239,7 +239,7 @@ export async function order(db, { token, body, now, quotesFor, bulk }) {
       if (!quote || quote.err) return { ok: false, why: quote?.err || 'fail', me: view(r, state) };
     }
     const t = now(), clock = { now: t, open: session(mk, t).open }, bad = C.canTrade(quote, fx, clock), D = deal(side, quote, limit);
-    if (bad || D.why) return { ok: false, why: bad || (D.why === 'far' ? 'moved' : side === 'buy' ? 'noask' : 'nobid'), q: quote, fx, me: view(r, state) };
+    if (bad || D.why) return { ok: false, why: bad || (D.why === 'far' ? 'moved' : 'noprice'), q: quote, fx, me: view(r, state) };
     const a = { sym, quote: { ...quote, p: D.p }, fx, clock };
     const x = side === 'buy' ? C.buy(state, { ...a, name: quote.name || sym, amount }) : C.sell(state, { ...a, ratio });
     if (!x.ok) return { ok: false, why: x.why, q: quote, fx, me: view(r, state) };

@@ -42,7 +42,7 @@ export async function onRequest({ request, env, params, waitUntil }) {
     if (act === 'delete') { const r = await remove(db, { token, body }); return json(r, 200, r.ok ? [cookie(IN, '', 0)] : []); }
     if (act === 'report') return json(await report(db, { token, body, ip: request.headers.get('cf-connecting-ip') || 'unknown', now, lab: LAB(env) }));
     if (act === 'event') return json(await event(db, { token, body, now: Date.now, bulk: bulkPrices, lab: LAB(env), quotesFor: (s) => quotesFor(s, caches.default, { waitUntil }) }));
-    if (act === 'order') return json(await order(db, { token, body, now: Date.now, bulk: bulkPrices, quotesFor: (s) => quotesFor(s, caches.default, { waitUntil }, s[0]) })); // 주문은 호가까지 보고 체결한다
+    if (act === 'order') return json(await order(db, { token, body, now: Date.now, bulk: bulkPrices, quotesFor: (s) => quotesFor(s, caches.default, { waitUntil }) }));
   } catch (e) { console.error('game', act, String(e?.message || e).slice(0, 120)); return json({ ok: false, why: 'fail' }, 500); }
   return json({ ok: false, why: 'fail' }, 404);
 }

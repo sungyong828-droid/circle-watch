@@ -225,17 +225,15 @@ details[open] summary::before { transform: rotate(90deg); }
 .seg button { border: 0; background: none; border-radius: 12px; min-height: 46px; font-size: 18px; }
 .seg button[aria-pressed="true"] { background: var(--red); color: #fff; box-shadow: 0 3px 0 var(--red-d); }
 .seg button[data-side="sell"][aria-pressed="true"] { background: var(--blue); box-shadow: 0 3px 0 #17448f; }
-/* 호가창: 왼쪽 호가(위 = 팔려는 가격, 아래 = 사려는 가격), 오른쪽 주문 칸 */
+/* 주문 화면: 왼쪽 가격 줄(위 = 지금보다 비싼 가격, 아래 = 싼 가격), 오른쪽 주문 칸 */
 .ticket { padding: 10px; }
 .bk-two { display: grid; grid-template-columns: minmax(112px, 41%) minmax(0, 1fr); gap: 12px; align-items: start; }
 .bk { display: grid; gap: 2px; border-radius: 12px; overflow: hidden; }
 .bk-row { position: relative; border: 0; min-height: 45px; padding: 3px 9px; display: grid; align-content: center; text-align: right; line-height: 1.2; background: #e9f0fc; }
 .bk-row b { position: relative; font-size: 17px; white-space: nowrap; } .bk-row small { position: relative; font-size: 14px; color: #4b4468; } .bk-row small:empty { display: none; }
-.bk-row i { position: absolute; right: 0; top: 4px; bottom: 4px; border-radius: 6px 0 0 6px; background: #c9dbf8; }
-.bk-row.bid { background: #fdeeee; } .bk-row.bid i { background: #f8d3d3; }
+.bk-row.bid { background: #fdeeee; }
 .bk-row.now { background: var(--ink); color: #fff; } .bk-row.now small { color: #e4d9f5; }
-.bk-row em { display: none; position: absolute; left: 7px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 14px; } .bk-row.last em { display: block; }
-.bk-row[aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--ink); background: #ffe28f; color: var(--ink); } .bk-row[aria-pressed="true"] i { background: #ffd05a; } .bk-row.now[aria-pressed="true"] small { color: var(--ink); }
+.bk-row[aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--ink); background: #ffe28f; color: var(--ink); } .bk-row.now[aria-pressed="true"] small { color: var(--ink); }
 .bk-row:focus-visible { outline-offset: -3px; }
 .bk-r { display: grid; gap: 11px; }
 .at { background: #f4eefa; border-radius: 12px; padding: 7px 11px; line-height: 1.35; } .at small { display: block; font-size: 14px; color: var(--mid); } .at > b { font-size: 19px; } .at div { display: grid; font-size: 14px; } .at .btn { width: 100%; margin-top: 6px; }
