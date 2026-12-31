@@ -47,7 +47,7 @@ const cal = calendar({ e, btn, put, ask, acc, quotes, now, say: (...a) => say(..
 const mine = () => (acc.me ? acc.me.state : C.restore(read() || 'null'));
 let G = mine(), started = !!G;
 G ||= C.newGame();
-function save() { if (!started || sim.on || acc.me) return; /* 연습 기록은 남기지 않고, 참가 중인 기록은 서버에 있다 */ try { localStorage.setItem(KEY, JSON.stringify(G)); canSave = true; } catch { if (canSave) { canSave = false; footer(); } } }
+function save() { if (!started || sim.on) return; /* 연습 기록은 남기지 않는다 */ if (acc.me) { acc.keep(G); return; } /* 참가 중인 기록은 서버에 있고, 여기에는 마지막으로 본 가격만 */ try { localStorage.setItem(KEY, JSON.stringify(G)); canSave = true; } catch { if (canSave) { canSave = false; footer(); } } }
 addEventListener('storage', (ev) => { if (ev.key === KEY && ev.newValue && !sim.on && !acc.me) { const s = C.restore(ev.newValue); if (s) { G = s; refresh(); if (view === 'home') render(); } } }); // 다른 탭에서 거래했을 때
 
 // ---------------------------------------------------------------- 지금 상태

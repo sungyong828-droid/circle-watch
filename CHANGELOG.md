@@ -11,6 +11,8 @@
 
 <!-- 다음 실제 배포에 들어갈 변경을 여기에 적는다. 비워 두면 커밋 제목으로 채운다. -->
 
+- 홈의 '파이어 생존기' 카드에 참가한 아이디의 시즌 수익률이 지금 가격으로 보여요(전에는 참가한 뒤에도 0.0%로 멈춰 있었어요) <!-- EN The FIRE Survivor card on Home now shows your joined ID's season return at current prices. It used to stay at 0.0% after you joined. -->
+
 ## v2026.12.29-1 — 2026-12-29
 
 [이 버전 보기](https://cfecb8eb.my-fire-portfolio.pages.dev) · 커밋 `0ef7067`

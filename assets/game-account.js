@@ -1,9 +1,10 @@
 // 파이어 생존기 — 아이디(참가·되찾기·나가기)와 서버 주문을 맡는 화면 쪽 파일. 규칙과 돈 계산은 서버(worker/game-account.js)가 정한다.
 // 이 기기에는 마지막으로 받은 내 기록만 남겨 둔다(다시 열 때 바로 보이게). 로그인 표는 화면 코드가 읽을 수 없는 쿠키에 있다.
+import { RANK as KEY, keepPrices } from './game-card.js';
 import * as C from './game-core.js';
 import { isEn } from './game-i18n.js';
 
-const KEY = 'fpg.rank.v1', HAD = 'fpg.had'; // HAD: 이 기기에서 만든 아이디 수(다시 만들면 재도전 리그)
+const HAD = 'fpg.had'; // HAD: 이 기기에서 만든 아이디 수(다시 만들면 재도전 리그)
 const KO = {
   s1: '아이디를 정해 주세요', idL: '아이디', idPh: '예: 퇴사꿈나무', idHint: '한글·영문·숫자 2~10자. 모두에게 보이니 이름이나 전화번호는 쓰지 마세요. 나중에 바꿀 수 없어요.', go: '이 아이디로 참가하기', cancel: '그만두기', wait: '잠시만요…',
   fair: ['모두 1억원에서 새로 시작해요. 혼자 하던 기록은 이 휴대폰에 그대로 남아요.', '첫 아이디만 정식 랭킹에 올라요. 다시 만든 아이디는 재도전 리그로 가요.', '아이디와 거래 기록은 서버에 저장돼요. 이메일과 비밀번호는 받지 않고, 언제든 직접 지울 수 있어요.'],
@@ -23,7 +24,7 @@ const EN = {
   err: { short: 'Use 2 to 10 characters.', chars: 'Letters and numbers only.', staff: 'That ID looks like staff, so it can’t be used.', rude: 'That ID has a word others may find offensive.', phone: 'That looks like a phone number, so it can’t be used.', full: 'Too many new players joined today. Try again tomorrow.', mismatch: 'That doesn’t match your ID.', busy: 'Lots of people are joining right now. Try again in a minute.', taken: 'Someone already uses this ID.', joins: 'Too many IDs were made from this network today. Try again tomorrow.', already: 'You’ve already joined. Please reload the page.', code: 'The code is FIRE- plus 12 characters. Check it again.', nocode: 'No match for that code. Check it again.', slow: 'Too many tries. Wait a minute and try again.', off: 'This isn’t open yet. Coming soon.', rest: 'The game is resting today. Try again after it reopens.', fail: 'Couldn’t reach the server. Try again shortly.' },
 };
 const W = () => (isEn() ? EN : KO), f = (s, n) => s.replace('{n}', n);
-const store = { get() { try { const d = JSON.parse(localStorage.getItem(KEY)), s = C.restore(d?.state); return s && typeof d.nick === 'string' ? { nick: d.nick.slice(0, 10), league: d.league ? 1 : 0, tries: d.tries > 0 ? d.tries : 1, base: d.base > 0 ? d.base : C.CONFIG.nav0, state: s } : null; } catch { return null; } }, set(m) { try { if (m) localStorage.setItem(KEY, JSON.stringify(m)); else localStorage.removeItem(KEY); } catch {} } };
+const store = { get() { try { const d = JSON.parse(localStorage.getItem(KEY)), s = C.restore(d?.state); return s && typeof d.nick === 'string' ? { nick: d.nick.slice(0, 10), league: d.league ? 1 : 0, tries: d.tries > 0 ? d.tries : 1, base: d.base > 0 ? d.base : C.CONFIG.nav0, state: s } : null; } catch { return null; } }, set(m) { try { if (m) localStorage.setItem(KEY, JSON.stringify({ ...m, at: Date.now() })); /* at: 서버에서 받은 시각(그 뒤 시즌이 바뀌었는지 보려고) */ else localStorage.removeItem(KEY); } catch {} } };
 
 /** 서버에 묻기. 못 닿으면 { ok:false, why:'fail' } */
 export async function ask(act, body) {
@@ -93,7 +94,7 @@ export default function account({ e, btn, put, say, play, show, celebrate }) {
 
   return {
     draw, get me() { return me; }, get step() { return step; },
-    open(s) { step = s; }, leave() { if (step !== 'code' && step !== 'new') step = null; }, // 코드를 보여 주는 중에 다른 화면으로 가도 돌아오면 다시 보인다
+    open(s) { step = s; }, keep: keepPrices, leave() { if (step !== 'code' && step !== 'new') step = null; }, // 코드를 보여 주는 중에 다른 화면으로 가도 돌아오면 다시 보인다
     why, foot: () => W().foot, tag: () => (me ? `${me.nick} · ${W().league[me.league]}` : ''), label: () => W().mine,
     /** 화면을 열 때 서버의 최신 기록으로 맞춘다 */
     async sync() {

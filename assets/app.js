@@ -5644,24 +5644,33 @@
     for (const id of ['home-crcl', 'home-stock']) document.getElementById(id)?.classList.toggle('hs-open', open);
     for (const b of document.querySelectorAll('[data-hsmore]')) { b.setAttribute('aria-expanded', String(open)); b.innerHTML = `${open ? (EN ? 'Hide key metrics & summary' : '핵심 지표·현재 상황 요약 접기') : (EN ? 'Show key metrics & summary' : '핵심 지표·현재 상황 요약 보기')} <span aria-hidden="true">${open ? '▴' : '▾'}</span>`; }
   }
-  // 🎮 게임(/game) 입구: 처음이면 소개, 하던 기록이 있으면 내 칭호·수익률(마지막으로 게임에서 본 가격 기준)
+  // 🎮 게임(/game) 입구: 처음이면 소개, 하던 기록이 있으면 내 칭호·수익률(먼저 마지막으로 본 가격, 이어서 지금 가격으로)
+  let gameInAt = 0;
   async function renderGameIn() {
     const el = document.getElementById('game-in');
     if (!el) return;
-    let title = EN ? 'FIRE Survivor' : '파이어 생존기', sub = EN ? 'Paper trading, starting with ₩100M' : '가상 1억원으로 시작하는 모의투자 게임', go = EN ? 'Play' : '하러 가기';
+    const show = (sub, go) => { el.querySelector('b').textContent = EN ? 'FIRE Survivor' : '파이어 생존기'; el.querySelector('small').textContent = sub; el.querySelector('.gi-go').textContent = go; };
+    el.href = `/game?lang=${EN ? 'en' : 'ko'}`;
+    let saved = false; try { saved = !!(localStorage.getItem('fpg.rank.v1') || localStorage.getItem('fpg.save.v1')); } catch {}
     try {
-      const raw = localStorage.getItem('fpg.save.v1');
-      if (raw) {
-        const [G, I] = await Promise.all([import('./game-core.js'), import('./game-i18n.js')]), s = G.restore(raw);
-        if (s) {
-          const r = G.returnRate(s) * 100, x = Math.abs(r) < 0.05 ? 0 : r;
-          sub = `${(EN ? I.EN : I.KO).titles[G.level(G.total(s))]} · ${EN ? 'return' : '수익률'} ${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toFixed(1)}%`;
-          go = EN ? 'Continue' : '이어하기';
+      if (saved) {
+        const [K, I, F] = await Promise.all([import('./game-card.js'), import('./game-i18n.js'), import('./game-feed.js')]);
+        const paint = () => {
+          const m = K.mine(); if (!m) return null;
+          const n = K.numbers(m, F.quotes, F.fxRate()), title = n.bust ? (EN ? 'Bankrupt but Free' : '파산한 자유인') : (EN ? I.EN : I.KO).titles[n.level];
+          const num = n.ret == null ? (EN ? `total ₩${(n.total / 1e6).toFixed(1)}M` : `총자산 ${n.total >= 1e8 ? Math.floor(n.total / 1e8) + '억 ' : ''}${Math.floor((n.total % 1e8) / 1e4).toLocaleString('ko-KR')}만원`) : `${m.ranked ? (EN ? 'season return' : '시즌 수익률') : EN ? 'return' : '수익률'} ${I.pct(n.ret, 1)}`;
+          show(`${title} · ${num}`, EN ? 'Continue' : '이어하기');
+          return m;
+        };
+        const m = paint();
+        if (m) {
+          const L = Object.keys(m.state.pos);
+          if (L.length && Date.now() - gameInAt > 30e3) { gameInAt = Date.now(); if (await F.pull(L)) { const now = paint(); if (now?.ranked) K.keepPrices(now.state, F.quotes, F.fxRate()); } }
+          return;
         }
       }
     } catch {} // 기록을 못 읽으면 처음 온 사람처럼
-    el.href = `/game?lang=${EN ? 'en' : 'ko'}`;
-    el.querySelector('b').textContent = title; el.querySelector('small').textContent = sub; el.querySelector('.gi-go').textContent = go;
+    show(EN ? 'Paper trading, starting with ₩100M' : '가상 1억원으로 시작하는 모의투자 게임', EN ? 'Play' : '하러 가기');
   }
   addEventListener('pageshow', () => { renderGameIn(); }); // 게임에서 뒤로 오면 방금 기록으로
   function homeLayout() {
